@@ -327,3 +327,45 @@ def test_trigger_evals_are_balanced() -> None:
     assert sum(q["should_trigger"] is True for q in queries) >= 12
     assert sum(q["should_trigger"] is False for q in queries) >= 12
     assert len({q["query"] for q in queries}) == len(queries)
+
+
+SEQUENCE_PATH = SKILL_DIR / "references" / "sequence.md"
+
+
+def test_skill_links_the_sequence_reference() -> None:
+    assert "](references/sequence.md" in SKILL_PATH.read_text()
+
+
+def test_description_mentions_independent_mrs() -> None:
+    assert "independent" in _frontmatter()["description"].lower()
+
+
+def test_split_has_no_unbuilt_off_ramp_f() -> None:
+    text = SPLIT_PATH.read_text()
+    assert "not built by this skill" not in text
+    assert "(F)" not in text
+
+
+def test_sequence_reference_has_header_marker_and_kinds() -> None:
+    text = SEQUENCE_PATH.read_text()
+    assert "<!-- stacking-prs:sequence id=" in text
+    for kind in ("refactor", "dark-code", "expand", "wiring"):
+        assert kind in text, kind
+
+
+def test_draft_until_bottom_rule_is_scoped_to_stacks() -> None:
+    line = next(
+        line for line in SKILL_PATH.read_text().splitlines() if "Draft until it's the bottom" in line
+    )
+    assert "stack" in line.lower()
+    assert "sequence" in line.lower()
+
+
+def test_evals_include_sequence_phrasing() -> None:
+    queries = json.loads(EVALS_PATH.read_text())["queries"]
+    hits = [
+        q for q in queries
+        if q["should_trigger"] is True
+        and ("independent" in q["query"].lower() or "each target" in q["query"].lower())
+    ]
+    assert len(hits) >= 2
