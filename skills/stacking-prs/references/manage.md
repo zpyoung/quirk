@@ -4,6 +4,10 @@ This is the Manage phase of the stacking-prs skill. Use it when the stack is liv
 
 Every sequence below follows the router's rules. Ask the user to approve the plan before the first git write. Back up every layer before a rewrite. Push with `--force-with-lease --force-if-includes`, one branch at a time, never `--force`.
 
+## Sequence
+
+For an MR in a sequence (every MR targets trunk), use [sequence.md](sequence.md#manage-a-sequence). A stacked pair inside a hybrid uses the flows in this file.
+
 ## Fix a lower layer from review feedback
 
 Make the fix as a fixup commit, fold it into the commit it amends, and let `--update-refs` move every branch above it. The order is fixup, then backups, then rebase, then push, then verify.

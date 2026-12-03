@@ -73,6 +73,8 @@ Concretely: new function → real caller; new type → construction site; new mo
 
 Prefer 450-line self-contained over 280 + 170 split. Past the 600 cap → split, but flag the dangling definition in "Intentionally Missing" and link forward.
 
+In a sequence, dark code ships with its tests as the caller; see [slice kinds](sequence.md#slice-kinds).
+
 **Layer-boundary exception:** when splitting by architectural layer (Strategy 2), it's legitimate for a PR's only "callers" to be tests — the real caller lives in the next layer up. Acknowledge in the PR description.
 
 ### 1. Extract pure refactors first
@@ -89,7 +91,9 @@ Gate incomplete features so each PR is independently mergeable while staying dar
 
 ## Why Stacked, Not "Progressive" PRs
 
-Progressive PRs (each targeting `main`, growing to the full diff) seem flexible but break under merges:
+This section is about progressive *snapshot* PRs: each targets `main` and grows to the full diff. It does not cover independent slices, where each MR targets `main` and carries only its own change; for those see [sequence.md](sequence.md).
+
+Snapshot PRs seem flexible but break under merges:
 
 | | Stacked | Progressive |
 |---|---|---|
@@ -160,6 +164,8 @@ If merge commits exist, `git rebase --onto` linearizes by default. Surface to us
 
 ### Step 3: Present the plan (REQUIRED — never skip)
 
+**Recommend a shape first.** From the diff, recommend a sequence, a hybrid, or a stack, with a one-line reason ([how to choose](sequence.md#recommend-a-shape)). A sequence is the default: every MR targets trunk and is safe to merge alone. A hybrid is a sequence with one dependent pair stacked. For a sequence or hybrid, plan and build with [sequence.md](sequence.md#plan) and [sequence.md](sequence.md#build), and skip the rest of this step and Steps 4-7 for the independent MRs. For a stack, continue below unchanged.
+
 **Off-ramp check.** As soon as the plan's size is known, compare it to the thresholds, using the target the user confirmed in Step 2:
 
 | Plan | What to show |
@@ -168,7 +174,7 @@ If merge commits exist, `git rebase --onto` linearizes by default. Surface to us
 | `weighted_review_lines` under 2× the target (for example 480 against a target of 300, since 480 < 600) | Say a single PR is likely easier, then offer the alternatives below |
 | 2-4 layers and at least 2× the target | The stack plan only. No off-ramps |
 
-The alternatives are (E) one PR with atomic commits, reviewed commit by commit, and (F) sequential PRs to trunk behind a feature flag (Strategy 4). The stack plan stays the default and the user picks. If the user picks an alternative, end the split flow here. Neither path is built by this skill.
+The alternative is (E) one PR with atomic commits, reviewed commit by commit. The user picks. If the user picks (E), end the split flow here. This skill doesn't build that path.
 
 Use AskUserQuestion. Format:
 
@@ -185,7 +191,7 @@ Existing PR #456 → main; will retarget to PR #5.
 Branch protections: none / [list]
 ```
 
-Options: (A) execute, (B) modify groupings, (C) change names, (D) cancel, plus (E) and (F) when the off-ramp check applies. **Get explicit approval before any git operation.** Execute one split at a time.
+Options: (A) execute, (B) modify groupings, (C) change names, (D) cancel, plus (E) when the off-ramp check applies. **Get explicit approval before any git operation.** Execute one split at a time.
 
 ### Step 4: Execute one split
 
@@ -363,7 +369,7 @@ Don't auto-delete — user may need to recover from a bad rebase.
 ## Common Mistakes
 
 - **Setting target >400 lines** — past the cognitive-load cliff. Default 300, hard cap 600.
-- **Each PR targeting `main` (progressive PRs)** — incremental diff lost after any merge. Use stacked or trunk + flags.
+- **Progressive snapshot PRs (each targeting `main` and growing to the full diff)** — incremental diff lost after any merge. Use stacked, or independent slices via [sequence.md](sequence.md).
 - **No stack header in PRs, or a stale one** — reviewers flag placeholders as bugs. Refresh every header after the stack changes, not just the PR you touched.
 - **Definitions without usage** — bundle a real caller, or a contract test at a layer boundary, or link forward in "Intentionally Missing".
 - **Splitting tests off** — tests are 0.5× weight; almost never needs splitting.

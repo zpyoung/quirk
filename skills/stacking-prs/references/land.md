@@ -6,6 +6,10 @@ This is the Land phase of the stacking-prs skill. The user presses merge. This p
 
 The skill never runs `gh pr merge`, `gh stack merge`, or `glab mr merge`, and never enables auto-merge or a merge queue entry. If the user asks the skill to merge, say it doesn't merge and hand the button back. If they ask to merge a PR that isn't the bottom, decline and explain why. On a native stack that merge lands every layer below it. On a classic stack it lands the PR into its parent's branch instead of trunk. Offer to run the checks on the bottom PR instead.
 
+## Sequence
+
+For an MR in a sequence, use [sequence.md](sequence.md#land-a-sequence), then [sequence.md](sequence.md#offer-flag-cleanup) once its flag can go. The no-merge rule above still holds. A stacked pair inside a hybrid uses this file.
+
 ## Pre-merge checks on the bottom PR
 
 Read `layers[0]` from the `stack.sh` JSON. The bottom is ready only when all of these hold:
