@@ -12,7 +12,7 @@ Pick one of three shapes from the diff, say why in one line, and let the user co
 - **Hybrid** is a sequence where one pair truly can't stand alone, such as a migration and the code that reads the new column. That pair is a two-layer stack, and every other slice stays independent.
 - **Stack** is for a branch that is mostly a dependency chain. Run [Split](split.md) from Step 3.
 
-To choose, sort the diff into slices by [kind](#slice-kinds), then ask of each slice: does it build and pass its tests on trunk without any other slice? Check this by reading imports and call sites, and by building the slice on a scratch branch from trunk when the answer isn't clear. A slice that fails only because it needs one other slice makes that pair a stacked pair. If every slice fails, the shape is a stack.
+To choose, sort the diff into slices by [kind](#slice-kinds), then ask of each slice: does it build and pass its tests on trunk without any other slice? Judge this from imports, call sites and the diff alone, since nothing here touches git yet. If you can't tell, say so in the reason and mark the slice "unverified"; Build tests it on its own branch before anything is pushed. A slice that fails only because it needs one other slice makes that pair a stacked pair. If every slice fails, the shape is a stack.
 
 Say the reason in one line, for example "three slices each build on trunk alone, so a sequence" or "the service, its API and the client all need the schema, so a stack". Don't ask which shape the user wants before they've seen the reason.
 
@@ -98,9 +98,12 @@ After approval, build each sequence slice as its own branch cut from trunk, push
    ```
 
    On conflicts, report the files, point to the backup, and don't auto-resolve.
+
+   `extract.sh` creates the slice branch from trunk, commits the files, and switches back to the branch you started on, so run it from the branch that holds the full diff. It fails if the slice branch already exists.
 2. **Add the flag-gate commit** to the wiring branch when the plan includes one.
-3. **Push** with `git push -u <remote> <slice branch>`.
-4. **Open it against trunk, ready for review, not draft.** Write the [sequence header](#sequence-header) as the description. Sequence MRs open ready because nothing waits on a lower layer.
+3. **Test the slice alone.** Switch to the slice branch and run the repo's targeted tests there, then switch back. If a slice fails alone, stop before pushing, report it, and offer to re-plan that slice as a stacked pair.
+4. **Push** with `git push -u <remote> <slice branch>`.
+5. **Open it against trunk, ready for review, not draft.** Write the [sequence header](#sequence-header) as the description. Sequence MRs open ready because nothing waits on a lower layer.
 
    ```bash
    gh pr create --base "$TRUNK" --head <slice branch> --title "<title>" --body-file <header file>
@@ -108,8 +111,18 @@ After approval, build each sequence slice as its own branch cut from trunk, push
    ```
 
    The first is GitHub and GHES, and the second is GitLab (add `--repo` for nested namespaces). Don't pass a draft flag.
-5. **A stacked pair** runs [Split Steps 4 to 7](split.md#step-4-execute-one-split) for just those two branches. The first of the pair targets trunk and the second targets the first, and the second stays a draft until the first merges. Its description is still the sequence header, with `2a` and `2b` as the steps.
-6. **The existing MR.** If the current branch already has an MR, it keeps its target and becomes the slice that holds most of its diff. Rebase the current branch to drop the files that moved out, with a backup first, then push with `--force-with-lease --force-if-includes`. Its description gets the sequence header. If it was a draft, mark it ready.
+6. **A stacked pair** runs [Split Steps 4 to 7](split.md#step-4-execute-one-split) for just those two branches. The first of the pair targets trunk and the second targets the first, and the second stays a draft until the first merges. Its description is still the sequence header, with `2a` and `2b` as the steps.
+7. **The existing MR.** If the current branch already has an MR, it keeps its target and becomes the slice that holds most of its diff. Cut that slice with `extract.sh` like any other, into a temporary branch from trunk (for example `<current>-slice`). Once `backup/<current>_<timestamp>` exists, point the existing branch at the slice:
+
+   ```bash
+   git switch <current>
+   git reset --hard <current>-slice
+   git branch -D <current>-slice
+   git push --force-with-lease --force-if-includes <remote> <current>
+   git diff --stat "$TRUNK"...<current>
+   ```
+
+   The diff stat should list only that slice's files. Don't use the `--onto <slice>` rebase from [Split](split.md) here, because sequence slices never sit on each other and the MR would end up depending on an extracted branch. Its description gets the sequence header. The MR is marked ready unless it is the second half of a stacked pair, which stays a draft.
 
 The marker `id` is the slug of the original branch name: lowercased, each run of characters outside `[a-z0-9]` turned into `-`, and trimmed to 64 characters. Every MR in the sequence uses the same one.
 

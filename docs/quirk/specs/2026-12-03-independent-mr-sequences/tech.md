@@ -94,7 +94,7 @@ Kind: <kind>. Safe alone because: <reason>.
   - Keep `SKILL.md`'s body under 150 lines.
   - Start the description with "Use when" and keep it to 1,024 characters or fewer.
   - Make every relative link resolve.
-  - Use `--force-with-lease --force-if-includes` for any push in the new text.
+  - Use `--force-with-lease --force-if-includes` for any force-push in the new text; a first push of a new branch is a plain `git push -u`.
   - Get approval before the first git write, in every sequence flow.
   - Make a backup branch before any rewrite.
 - **Ask:** nothing at build time. The design is locked.
