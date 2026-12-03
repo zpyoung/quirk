@@ -391,24 +391,31 @@ note_if_capped() {
     fi
 }
 
+# Sequence marker parser shared by both forges; a malformed marker yields null.
+SEQ_JQ='
+def seq_of:
+    [((. // "") | capture("<!-- stacking-prs:sequence id=(?<id>[a-z0-9][a-z0-9-]{2,63}) step=(?<step>[0-9]+[a-z]?) kind=(?<kind>refactor|dark-code|expand|wiring|contract|cleanup) -->"))]
+    | first;
+'
+
 # Each fetcher writes normalized $TMP/open.json and $TMP/merged.json, or notes why it cannot.
 fetch_github() {
     command -v gh >/dev/null 2>&1 || { note "gh is not installed"; return 1; }
     gh pr list --state open --limit 200 --json \
-        number,url,headRefName,baseRefName,isDraft,state,reviewDecision,statusCheckRollup,headRefOid,isCrossRepository,author \
+        number,url,headRefName,baseRefName,isDraft,state,reviewDecision,statusCheckRollup,headRefOid,isCrossRepository,author,body \
         >"$TMP/raw_open.json" 2>"$TMP/list_err" || list_failed "gh pr list (open)" || return 1
     gh pr list --state merged --limit 100 --json \
-        number,headRefName,baseRefName,headRefOid,mergeCommit,mergedAt \
+        number,headRefName,baseRefName,headRefOid,mergeCommit,mergedAt,body \
         >"$TMP/raw_merged.json" 2>"$TMP/list_err" || list_failed "gh pr list (merged)" || return 1
     note_if_capped "$TMP/raw_open.json" 200 "gh pr list (open)"
     note_if_capped "$TMP/raw_merged.json" 100 "gh pr list (merged)"
-    jq "$GH_NORMALIZE"'
+    jq "$GH_NORMALIZE$SEQ_JQ"'
         map({number, url, head: .headRefName, base: .baseRefName, draft: (.isDraft // false),
              sha: .headRefOid, author: (.author.login // null), cross: (.isCrossRepository // false),
-             ci: ci_of, review: review_of, merge_sha: null})' "$TMP/raw_open.json" >"$TMP/open.json" 2>/dev/null ||
+             ci: ci_of, review: review_of, merge_sha: null, seq: (.body | seq_of)})' "$TMP/raw_open.json" >"$TMP/open.json" 2>/dev/null ||
         { note "gh pr list (open) returned unreadable output"; return 1; }
-    jq 'map({number, head: .headRefName, base: .baseRefName, sha: .headRefOid,
-             merge_sha: (.mergeCommit.oid // null)})' "$TMP/raw_merged.json" >"$TMP/merged.json" 2>/dev/null ||
+    jq "$SEQ_JQ"'map({number, head: .headRefName, base: .baseRefName, sha: .headRefOid,
+             merge_sha: (.mergeCommit.oid // null), seq: (.body | seq_of)})' "$TMP/raw_merged.json" >"$TMP/merged.json" 2>/dev/null ||
         { note "gh pr list (merged) returned unreadable output"; return 1; }
 }
 
@@ -420,13 +427,14 @@ fetch_gitlab() {
         list_failed "glab mr list -M" || return 1
     note_if_capped "$TMP/raw_open.json" 100 "glab mr list"
     note_if_capped "$TMP/raw_merged.json" 100 "glab mr list -M"
-    jq 'map({number: .iid, url: .web_url, head: .source_branch, base: .target_branch,
+    jq "$SEQ_JQ"'map({number: .iid, url: .web_url, head: .source_branch, base: .target_branch,
              draft: (.draft // .work_in_progress // false), sha: .sha,
              author: (.author.username // null), cross: false, ci: "unknown", review: "unknown",
-             merge_sha: null})' "$TMP/raw_open.json" >"$TMP/open.json" 2>/dev/null ||
+             merge_sha: null, seq: (.description | seq_of)})' "$TMP/raw_open.json" >"$TMP/open.json" 2>/dev/null ||
         { note "glab mr list returned unreadable output"; return 1; }
-    jq 'map({number: .iid, head: .source_branch, base: .target_branch, sha: .sha,
-             merge_sha: (.merge_commit_sha // .squash_commit_sha // null)})' \
+    jq "$SEQ_JQ"'map({number: .iid, head: .source_branch, base: .target_branch, sha: .sha,
+             merge_sha: (.merge_commit_sha // .squash_commit_sha // null),
+             seq: (.description | seq_of)})' \
         "$TMP/raw_merged.json" >"$TMP/merged.json" 2>/dev/null ||
         { note "glab mr list -M returned unreadable output"; return 1; }
 }
@@ -766,6 +774,8 @@ fi
 jq -n \
     --slurpfile chainfile "$TMP/chain.json" \
     --slurpfile merged "$TMP/merged.json" \
+    --slurpfile open "$TMP/open.json" \
+    --argjson forge_ok "$FORGE_OK" \
     --rawfile enrich "$TMP/enrich" \
     --rawfile notes "$TMP/notes" \
     --argjson cif "$CIF" \
@@ -777,6 +787,7 @@ jq -n \
     $chainfile[0] as $cf
     | $cf.chain as $chain
     | $merged[0] as $merged
+    | $open[0] as $open
     | ($enrich | split("\n") | map(select(length > 0) | split("\t")
         | {b: .[0], behind: (if .[1] == "" then null else (.[1] | tonumber) end),
            wt: (if .[2] == "" then null else .[2] end)})) as $e
@@ -795,6 +806,27 @@ jq -n \
        elif ($anchor_kids | length) > 0 then
          ($merged | map(select(.head == $current)) | sort_by(.number) | last)
        else null end) as $mp
+    | (if $forge_ok == 1 then
+         ([$open[] | select(.head == $current and .seq != null)] | sort_by(.number) | last) as $o
+         | ([$merged[] | select(.head == $current and .seq != null)] | sort_by(.number) | last) as $m
+         | ($o // $m)
+       else null end) as $cur
+    | (if $cur == null then null else
+         $cur.seq.id as $sid
+         | {id: $sid,
+            members: (
+              ([$open[] | select(.seq.id == $sid) | . as $p
+                | ($layers | map(select(.number == $p.number)) | first) as $l
+                | {step: $p.seq.step, kind: $p.seq.kind, number: $p.number, url: $p.url, branch: $p.head,
+                   state: (if $p.draft then "draft" else "open" end), base: $p.base,
+                   ci: ($l.ci // $p.ci), review: ($l.review // $p.review),
+                   is_current: ($p.head == $current)}]
+               + [$merged[] | select(.seq.id == $sid) | . as $p
+                  | {step: $p.seq.step, kind: $p.seq.kind, number: $p.number, url: null, branch: $p.head,
+                     state: "merged", base: $p.base, ci: "unknown", review: "unknown",
+                     is_current: ($p.head == $current)}])
+              | sort_by([(.step | capture("^(?<n>[0-9]+)").n | tonumber), (.step | sub("^[0-9]+"; "")), .number]))}
+       end) as $sequence
     | ($notes | split("\n") | map(select(length > 0)) | unique | join("; ")) as $unavailable
     | {
         schema: 1,
@@ -850,5 +882,6 @@ jq -n \
              then {code: "layer_in_other_worktree", message: "a layer is checked out in another worktree",
                    branches: [$layers[] | select(.worktree != null) | .branch]}
              else empty end)
-        ])
+        ]),
+        sequence: $sequence
       }'
