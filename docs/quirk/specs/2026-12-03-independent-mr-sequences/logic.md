@@ -2,7 +2,7 @@
 
 ## Status & amendments
 
-**Status**: Approved
+**Status**: Approved · Tech spec: authored (`tech.md`; tier gate fired: crosses script and docs, >3 files)
 
 **Amendments:** none yet.
 
