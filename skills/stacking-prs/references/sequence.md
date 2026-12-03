@@ -55,7 +55,7 @@ Under the table, give the shape and its one-line reason. Then ask with AskUserQu
 - **Switch shape.** Go to a stack, or turn the sequence into a hybrid or back. Redraw the plan.
 - **Cancel.** Stop. No branch was created.
 
-Every changed file belongs to exactly one slice, because `extract.sh` copies a file's whole content, so a file named in two slices would carry both slices' edits into each. When one file holds changes of two kinds, either keep it in the later slice, so the earlier slice's part of it ships with the later one and the plan row says so, or make those two slices a stacked pair. Never let wiring that sits outside a flag gate land in an earlier slice.
+Every changed file belongs to exactly one slice, because `extract.sh` copies a file's whole content, so a file named in two slices would carry both slices' edits into each. When one file holds changes of two kinds, keep the whole file in the later slice, so the earlier slice's part of it ships with the later one and the plan row says so. A stacked pair can't split the edits, because the file is copied whole. Never let wiring that sits outside a flag gate land in an earlier slice.
 
 The weights come from `analyze.sh` and follow Split's targets. A slice over the hard cap gets split further by the same strategies.
 
@@ -164,7 +164,7 @@ When Step 0 shows a `sequence`, the router has printed the map and the user pick
 
 **A review fix is a commit on that one MR's branch.** Check `git status --porcelain` first and stop if it prints anything. Show the plan, get approval, then commit on that branch and push it. Don't touch the other branches.
 
-**When trunk has moved, rebase that branch alone on trunk.** Run `git fetch <remote>` first, then show the plan and get approval. Make `backup/<branch>_<timestamp>`, run `git rebase <remote>/<trunk>` on the branch, using the freshly fetched ref, then push with `--force-with-lease --force-if-includes`. On a conflict, abort, report the files, point to the backup, and don't auto-resolve. The other MRs target trunk too, so they don't need the rebase and are left alone.
+**When trunk has moved, rebase that branch alone on trunk.** Show the plan and get approval first, since nothing touches git before that. Then run `git fetch <remote>`, make `backup/<branch>_<timestamp>`, run `git rebase <remote>/<trunk>` on the branch, using the freshly fetched ref, and push with `--force-with-lease --force-if-includes`. On a conflict, abort, report the files, point to the backup, and don't auto-resolve. The other MRs target trunk too, so they don't need the rebase and are left alone.
 
 **Half of a stacked pair** uses [Manage](manage.md) for that pair, as written.
 
@@ -184,7 +184,7 @@ After the user says it merged:
 
 ## Offer flag cleanup
 
-Offer to cut the cleanup MR only when every other step has merged and the user confirms the flag has been fully on in production long enough to trust it. Ask that as an explicit question before cutting anything, and don't infer it from the merges. Then say what the cleanup holds before asking to proceed.
+Offer to cut the cleanup MR once every step cut in this repo has merged: refactor, dark code, expand, wiring, and both halves of any stacked pair. Pending `contract` steps and other repos' pending rows don't block the offer. In the offer, ask the user to confirm the flag has been fully on in production long enough to trust it, and cut nothing until they confirm. Don't infer that from the merges. Say what the cleanup holds before asking to proceed.
 
 The plan names the flag, the files that check it, and every other place that reads it, including other repos. After approval, cut one MR from fresh trunk that removes the flag checks and the dead branches they guard, with the [sequence header](#sequence-header) and `kind=cleanup`. It targets trunk and opens ready, as in [Build](#build). The extra readers go in the description as a list, so a reviewer can check none is missed.
 
