@@ -55,6 +55,8 @@ Under the table, give the shape and its one-line reason. Then ask with AskUserQu
 - **Switch shape.** Go to a stack, or turn the sequence into a hybrid or back. Redraw the plan.
 - **Cancel.** Stop. No branch was created.
 
+Every changed file belongs to exactly one slice, because `extract.sh` copies a file's whole content, so a file named in two slices would carry both slices' edits into each. When one file holds changes of two kinds, either keep it in the later slice, so the earlier slice's part of it ships with the later one and the plan row says so, or make those two slices a stacked pair. Never let wiring that sits outside a flag gate land in an earlier slice.
+
 The weights come from `analyze.sh` and follow Split's targets. A slice over the hard cap gets split further by the same strategies.
 
 ## Flag gates
@@ -87,7 +89,7 @@ Rows 2 and 3 are this repo's. Row 2 is an `expand` slice and row 3 is a pending 
 
 ## Build
 
-After approval, build each sequence slice as its own branch cut from trunk, push it, and open it against trunk.
+After approval, build each sequence slice as its own branch cut from trunk, push it, and open it against trunk. Cut, gate and test every new slice first, and cut the existing MR's slice last ([step 7](#build)), because resetting the existing branch removes the full diff that `extract.sh` copies from.
 
 1. **Cut the branch.** Pin the variables, then extract the slice's files. `extract.sh` makes `backup/<branch>_<timestamp>` first.
 
@@ -99,11 +101,13 @@ After approval, build each sequence slice as its own branch cut from trunk, push
 
    On conflicts, report the files, point to the backup, and don't auto-resolve.
 
+   Name only files the plan assigns to this slice (see [Plan](#plan): every file belongs to exactly one slice). Then check the cut: `git diff --stat "$TRUNK"...<slice branch>` must list only this slice's planned files, and no wiring change outside a flag gate may appear in an earlier slice. If it lists more, stop and re-plan the file split.
+
    `extract.sh` creates the slice branch from trunk, commits the files, and switches back to the branch you started on, so run it from the branch that holds the full diff. It fails if the slice branch already exists.
 2. **Add the flag-gate commit** to the wiring branch when the plan includes one.
 3. **Test the slice alone.** Switch to the slice branch and run the repo's targeted tests there, then switch back. If a slice fails alone, stop before pushing, report it, and offer to re-plan that slice as a stacked pair.
-4. **Push** with `git push -u <remote> <slice branch>`.
-5. **Open it against trunk, ready for review, not draft.** Write the [sequence header](#sequence-header) as the description. Sequence MRs open ready because nothing waits on a lower layer.
+4. **Push** each new slice with `git push -u <remote> <slice branch>`.
+5. **Open each new slice against trunk, ready for review, not draft.** Write the [sequence header](#sequence-header) as the description. Sequence MRs open ready because nothing waits on a lower layer.
 
    ```bash
    gh pr create --base "$TRUNK" --head <slice branch> --title "<title>" --body-file <header file>
@@ -112,7 +116,7 @@ After approval, build each sequence slice as its own branch cut from trunk, push
 
    The first is GitHub and GHES, and the second is GitLab (add `--repo` for nested namespaces). Don't pass a draft flag.
 6. **A stacked pair** runs [Split Steps 4 to 7](split.md#step-4-execute-one-split) for just those two branches. The first of the pair targets trunk and the second targets the first, and the second stays a draft until the first merges. Its description is still the sequence header, with `2a` and `2b` as the steps.
-7. **The existing MR.** If the current branch already has an MR, it keeps its target and becomes the slice that holds most of its diff. Cut that slice with `extract.sh` like any other, into a temporary branch from trunk (for example `<current>-slice`). Once `backup/<current>_<timestamp>` exists, point the existing branch at the slice:
+7. **The existing MR, cut last.** If the current branch already has an MR, it keeps its target and becomes the slice that holds most of its diff. Do this only after every other slice is cut, gated and tested, because the reset below removes the full diff from `<current>`. Cut the slice with `extract.sh` into a temporary branch from trunk (for example `<current>-slice`) and test it as in step 3. The temporary branch is never pushed and never gets its own MR, so steps 4 and 5 don't apply to it. Once `backup/<current>_<timestamp>` exists, point the existing branch at the slice:
 
    ```bash
    git switch <current>
@@ -122,7 +126,7 @@ After approval, build each sequence slice as its own branch cut from trunk, push
    git diff --stat "$TRUNK"...<current>
    ```
 
-   The diff stat should list only that slice's files. Don't use the `--onto <slice>` rebase from [Split](split.md) here, because sequence slices never sit on each other and the MR would end up depending on an extracted branch. Its description gets the sequence header. The MR is marked ready unless it is the second half of a stacked pair, which stays a draft.
+   The diff stat should list only that slice's files. The backup from `extract.sh`'s first run stays as the recovery point for the full diff. Don't use the `--onto <slice>` rebase from [Split](split.md) here, because sequence slices never sit on each other and the MR would end up depending on an extracted branch. The existing MR gets the sequence header and is marked ready unless it is the second half of a stacked pair, which stays a draft.
 
 The marker `id` is the slug of the original branch name: lowercased, each run of characters outside `[a-z0-9]` turned into `-`, and trimmed to 64 characters. Every MR in the sequence uses the same one.
 
@@ -160,7 +164,7 @@ When Step 0 shows a `sequence`, the router has printed the map and the user pick
 
 **A review fix is a commit on that one MR's branch.** Check `git status --porcelain` first and stop if it prints anything. Show the plan, get approval, then commit on that branch and push it. Don't touch the other branches.
 
-**When trunk has moved, rebase that branch alone on trunk.** Show the plan and get approval. Make `backup/<branch>_<timestamp>`, run `git rebase <remote>/<trunk>` on the branch, then push with `--force-with-lease --force-if-includes`. On a conflict, abort, report the files, point to the backup, and don't auto-resolve. The other MRs target trunk too, so they don't need the rebase and are left alone.
+**When trunk has moved, rebase that branch alone on trunk.** Run `git fetch <remote>` first, then show the plan and get approval. Make `backup/<branch>_<timestamp>`, run `git rebase <remote>/<trunk>` on the branch, using the freshly fetched ref, then push with `--force-with-lease --force-if-includes`. On a conflict, abort, report the files, point to the backup, and don't auto-resolve. The other MRs target trunk too, so they don't need the rebase and are left alone.
 
 **Half of a stacked pair** uses [Manage](manage.md) for that pair, as written.
 
@@ -180,7 +184,7 @@ After the user says it merged:
 
 ## Offer flag cleanup
 
-When every step except the pending cleanup and contract rows has merged, offer to cut the cleanup MR. Say what it holds before asking.
+Offer to cut the cleanup MR only when every other step has merged and the user confirms the flag has been fully on in production long enough to trust it. Ask that as an explicit question before cutting anything, and don't infer it from the merges. Then say what the cleanup holds before asking to proceed.
 
 The plan names the flag, the files that check it, and every other place that reads it, including other repos. After approval, cut one MR from fresh trunk that removes the flag checks and the dead branches they guard, with the [sequence header](#sequence-header) and `kind=cleanup`. It targets trunk and opens ready, as in [Build](#build). The extra readers go in the description as a list, so a reviewer can check none is missed.
 
