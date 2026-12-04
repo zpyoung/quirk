@@ -58,6 +58,18 @@
       "should_trigger": true
     },
     {
+      "query": "Cut this feature into several PRs that each target trunk and are safe to merge on their own",
+      "should_trigger": true
+    },
+    {
+      "query": "Break this branch into MRs I can merge in any order behind a flag",
+      "should_trigger": true
+    },
+    {
+      "query": "Split this into independent MRs that each target main",
+      "should_trigger": true
+    },
+    {
       "query": "/stacking-prs",
       "should_trigger": true
     },
@@ -119,6 +131,14 @@
     },
     {
       "query": "Delete my merged local branches",
+      "should_trigger": false
+    },
+    {
+      "query": "Merge these three unrelated bug-fix PRs into main in any order",
+      "should_trigger": false
+    },
+    {
+      "query": "Add a feature flag to gate this endpoint",
       "should_trigger": false
     }
   ]

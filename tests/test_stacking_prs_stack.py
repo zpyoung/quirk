@@ -137,9 +137,10 @@ class Sandbox:
 
 def gh_pr(
     number: int, head: str, base: str, *, draft: bool = False, rollup: Optional[list] = None,
-    review: str = "", cross: bool = False, author: str = "octocat",
+    review: str = "", cross: bool = False, author: str = "octocat", body: Optional[str] = None,
 ) -> dict:
     return {
+        **({} if body is None else {"body": body}),
         "number": number,
         "url": f"https://github.com/acme/app/pull/{number}",
         "headRefName": head,
@@ -154,8 +155,9 @@ def gh_pr(
     }
 
 
-def gh_merged(number: int, head: str, base: str = "main") -> dict:
+def gh_merged(number: int, head: str, base: str = "main", body: Optional[str] = None) -> dict:
     return {
+        **({} if body is None else {"body": body}),
         "number": number,
         "headRefName": head,
         "baseRefName": base,
@@ -191,9 +193,10 @@ def classic_stack() -> dict:
 
 def gl_mr(
     iid: int, source: str, target: str, *, author: str = "octocat", draft: bool = False,
-    merge_sha: Optional[str] = None, squash_sha: Optional[str] = None,
+    merge_sha: Optional[str] = None, squash_sha: Optional[str] = None, description: Optional[str] = None,
 ) -> dict:
     return {
+        **({} if description is None else {"description": description}),
         "iid": iid, "source_branch": source, "target_branch": target, "draft": draft,
         "sha": f"{iid:040x}", "author": {"username": author},
         "web_url": f"https://gitlab.com/acme/app/-/merge_requests/{iid}",
@@ -446,11 +449,11 @@ def test_github_list_calls_use_the_documented_argv(sb: Sandbox) -> None:
     assert calls[0] == [
         "gh", "pr", "list", "--state", "open", "--limit", "200", "--json",
         "number,url,headRefName,baseRefName,isDraft,state,reviewDecision,statusCheckRollup,"
-        "headRefOid,isCrossRepository,author",
+        "headRefOid,isCrossRepository,author,body",
     ]
     assert calls[1] == [
         "gh", "pr", "list", "--state", "merged", "--limit", "100", "--json",
-        "number,headRefName,baseRefName,headRefOid,mergeCommit,mergedAt",
+        "number,headRefName,baseRefName,headRefOid,mergeCommit,mergedAt,body",
     ]
 
 
@@ -1306,3 +1309,133 @@ def test_stdout_is_a_single_json_document_and_warnings_follow_the_code_order(sb:
         "forge_unavailable", "broken_chain", "deep_stack", "cross_fork", "ci_filter", "layer_in_other_worktree",
     ]
     assert out["native_available"] is False
+
+
+# ---- independent MR sequences ----------------------------------------------
+
+
+def marker(step: str, kind: str, seq_id: str = "billing-split") -> str:
+    return f"<!-- stacking-prs:sequence id={seq_id} step={step} kind={kind} -->"
+
+
+def _sequence_branches(sb: Sandbox) -> None:
+    for name in ("seq-refactor", "seq-dark", "seq-wiring", "seq-old"):
+        sb.branch(name, "main")
+
+
+def _github_sequence() -> dict:
+    return gh_fixture(
+        [
+            gh_pr(12, "seq-wiring", "main", body=f"intro\n{marker('10', 'wiring')}\nmore"),
+            gh_pr(10, "seq-refactor", "main", review="APPROVED", body=marker("2a", "refactor")),
+            gh_pr(11, "seq-dark", "main", draft=True, rollup=FAILURE, body=marker("2b", "dark-code")),
+            gh_pr(13, "other-seq", "main", body=marker("1", "expand", "unrelated-seq")),
+        ],
+        [gh_merged(9, "seq-old", body=marker("1", "expand"))],
+    )
+
+
+def test_github_sequence_lists_members_in_step_order(sb: Sandbox) -> None:
+    _sequence_branches(sb)
+    sb.git("checkout", "-q", "seq-dark")
+    out = sb.detect(fixture=_github_sequence())
+    seq = out["sequence"]
+    assert seq["id"] == "billing-split"
+    assert [(m["step"], m["number"]) for m in seq["members"]] == [
+        ("1", 9), ("2a", 10), ("2b", 11), ("10", 12),
+    ]
+    assert [m["is_current"] for m in seq["members"]] == [False, False, True, False]
+    merged, refactor, dark, wiring = seq["members"]
+    assert (merged["state"], merged["kind"], merged["branch"], merged["base"]) == ("merged", "expand", "seq-old", "main")
+    assert (merged["ci"], merged["review"], merged["url"]) == ("unknown", "unknown", None)
+    assert refactor == {
+        "step": "2a", "kind": "refactor", "number": 10, "url": "https://github.com/acme/app/pull/10",
+        "branch": "seq-refactor", "state": "open", "base": "main", "ci": "pass",
+        "review": "approved", "is_current": False,
+    }
+    assert (dark["state"], dark["ci"]) == ("draft", "fail")
+    assert wiring["kind"] == "wiring"
+
+
+def test_github_sequence_is_found_from_a_merged_current_branch(sb: Sandbox) -> None:
+    _sequence_branches(sb)
+    out = sb.detect("--branch", "seq-old", fixture=_github_sequence())
+    assert [m["is_current"] for m in out["sequence"]["members"]] == [True, False, False, False]
+
+
+def test_gitlab_sequence_reads_the_description(sb: Sandbox) -> None:
+    _sequence_branches(sb)
+    fixture = gl_fixture(
+        [
+            gl_mr(5, "seq-dark", "main", draft=True, description=marker("2", "dark-code")),
+            gl_mr(4, "seq-refactor", "main", description=f"x {marker('1b', 'refactor')}"),
+            gl_mr(6, "seq-wiring", "main", description="no marker here"),
+        ],
+        [gl_mr(3, "seq-old", "main", description=marker("1a", "expand"))],
+    )
+    sb.git("checkout", "-q", "seq-refactor")
+    out = sb.detect(fixture=fixture, forge="gitlab")
+    members = out["sequence"]["members"]
+    assert [(m["step"], m["number"], m["state"], m["is_current"]) for m in members] == [
+        ("1a", 3, "merged", False), ("1b", 4, "open", True), ("2", 5, "draft", False),
+    ]
+    assert members[1]["url"] == "https://gitlab.com/acme/app/-/merge_requests/4"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        None,
+        "plain description",
+        "<!-- stacking-prs:sequence id=billing-split step=1 kind=bogus -->",
+        "<!-- stacking-prs:sequence id=ab step=1 kind=expand -->",
+        "<!-- stacking-prs:sequence id=billing-split step=x kind=expand -->",
+        "<!-- stacking-prs:sequence id=Billing step=1 kind=expand -->",
+    ],
+)
+def test_sequence_is_null_without_a_valid_marker(sb: Sandbox, body: Optional[str]) -> None:
+    sb.branch("feature", "main")
+    sibling = gh_pr(2, "sibling", "main", body=marker("1", "expand"))
+    out = sb.detect(fixture=gh_fixture([gh_pr(1, "feature", "main", body=body), sibling]))
+    assert out["sequence"] is None
+
+
+def test_sequence_is_null_when_only_a_sibling_has_a_marker(sb: Sandbox) -> None:
+    sb.branch("feature", "main")
+    out = sb.detect(fixture=gh_fixture([gh_pr(2, "sibling", "main", body=marker("1", "expand"))]))
+    assert out["sequence"] is None
+
+
+def test_sequence_is_null_in_local_mode(sb: Sandbox) -> None:
+    sb.branch("feature", "main")
+    assert sb.detect(forge="none")["sequence"] is None
+
+
+def test_sequence_is_null_when_the_listing_fails(sb: Sandbox) -> None:
+    sb.branch("feature", "main")
+    open_prs = [gh_pr(1, "feature", "main", body=marker("1", "expand"))]
+    fixture = {"gh": [
+        {"argv": ["pr", "list", "--state", "open"], "stdout": json.dumps(open_prs)},
+        {"argv": ["pr", "list", "--state", "merged"], "stdout": "", "exit": 1},
+        {"argv": ["stack", "--help"], "exit": 1},
+    ]}
+    out = sb.detect(fixture=fixture)
+    assert out["sequence"] is None
+    assert "forge_unavailable" in codes(out)
+
+
+def test_sequence_key_leaves_existing_keys_unchanged_on_a_stack(sb: Sandbox) -> None:
+    sb.chain(["auth-schema", "auth-api", "auth-ui"])
+    out = sb.detect(fixture=classic_stack())
+    assert out["sequence"] is None
+    assert out["schema"] == 1
+    assert list(out) == [
+        "schema", "forge", "mode", "in_stack", "trunk", "remote", "current_branch", "gh_stack_installed",
+        "native_available", "stack_number", "layers", "merged_parents", "warnings", "sequence",
+    ]
+    assert out["in_stack"] is True
+    assert column(out, "branch") == ["auth-schema", "auth-api", "auth-ui"]
+    assert set(out["layers"][0]) == {
+        "position", "branch", "base", "number", "url", "state", "head_sha", "ci", "review",
+        "behind_parent", "worktree", "is_current", "author",
+    }
