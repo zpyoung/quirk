@@ -1,6 +1,6 @@
 # Sequence: split a branch into independent MRs that each target trunk
 
-This is the Sequence path of the stacking-prs skill. A sequence is a set of PRs/MRs that all target trunk, where each one is safe to merge and deploy on its own, in any order. Reviewers can work on all of them at once, and approvals survive because no MR changes its target. The router (`../SKILL.md`) has already run `stack.sh`, so its JSON (`forge`, `trunk`, `sequence`, `warnings`) is the input here. A branch that can't be cut into independent slices falls back to a stack, whole or for one dependent pair, and that part runs [Split](split.md) unchanged.
+This is the Sequence path of the stacking-prs skill. A sequence is a set of PRs/MRs that all target trunk, where each one is safe to merge and deploy on its own, and the MRs open at the same time can merge in any order. Reviewers can work on all of them at once, and approvals survive because no MR changes its target. The router (`../SKILL.md`) has already run `stack.sh`, so its JSON (`forge`, `trunk`, `sequence`, `warnings`) is the input here. A branch that can't be cut into independent slices falls back to a stack, whole or for one dependent pair, and that part runs [Split](split.md) unchanged.
 
 Nothing here touches git until the user approves the plan. Every rewrite gets a `backup/<branch>_<timestamp>` branch first, every push uses `--force-with-lease --force-if-includes`, and the user does the merging.
 
@@ -12,40 +12,40 @@ Pick one of three shapes from the diff, say why in one line, and let the user co
 - **Hybrid** is a sequence where one pair truly can't stand alone, such as a migration and the code that reads the new column. That pair is a two-layer stack, and every other slice stays independent.
 - **Stack** is for a branch that is mostly a dependency chain. Run [Split](split.md) from Step 3.
 
-To choose, sort the diff into slices by [kind](#slice-kinds), then ask of each slice: does it build and pass its tests on trunk without any other slice? Judge this from imports, call sites and the diff alone, since nothing here touches git yet. If you can't tell, say so in the reason and mark the slice "unverified"; Build tests it on its own branch before anything is pushed. A slice that fails only because it needs one other slice makes that pair a stacked pair. If every slice fails, the shape is a stack.
+To choose, sort the diff into slices by [kind](#slice-kinds), then ask of each slice: does it build and pass its tests on trunk without any other slice? Judge this from imports, call sites and the diff alone, since nothing here touches git yet. If you can't tell, say so in the reason and mark the slice "unverified"; Build tests it on its own branch before anything is pushed. A slice that fails only because it needs one other slice makes that pair a stacked pair. The exception is wiring that calls code from this same split: it can't build on trunk until that code merges, so it isn't a stacked pair. It becomes a pending step, cut once those MRs merge. If every slice fails, the shape is a stack.
 
 Say the reason in one line, for example "three slices each build on trunk alone, so a sequence" or "the service, its API and the client all need the schema, so a stack". Don't ask which shape the user wants before they've seen the reason.
 
 ## Slice kinds
 
-A slice's kind sets its place in the order and the reason it's safe alone. Nothing enforces the order. Merging out of order is still safe, and merging in order keeps each MR easy to review. The kinds follow the published branch-by-abstraction and parallel-change patterns.
+A slice's kind sets its place in the order and the reason it's safe alone. Nothing enforces the order. Every MR open at the same time can merge in any order, and merging in order keeps each MR easy to review. The kinds follow the published branch-by-abstraction and parallel-change patterns.
 
 | Order | Kind | What it holds | Safe alone because |
 |---|---|---|---|
 | 1 | `refactor` | Moves and renames with no behavior change | Nothing behaves differently |
 | 2 | `dark-code` | New code nothing calls yet, with its tests | No caller exists, so nothing runs it |
 | 3 | `expand` | A contract's new shape (a payload, an event, a shared table) added beside the old one | It's additive, and nothing reads or requires it yet |
-| 4 | `wiring` | The new code switched on | It's behind a flag that is off by default |
+| 4 | `wiring` | The new code switched on | It's behind a flag that is off by default. Pending when it calls code from this split, because it can't build on trunk until that code merges |
 | 5 | `contract` | Dropping the old contract shape | Pending. Cut only after every reader has moved |
 | 6 | `cleanup` | Removing the flag and its dead branches | Pending. Cut only after wiring has merged and been on |
 
 Dark code's tests are its caller. That's the same exception as Split's [layer-boundary rule](split.md#0-self-containment-overrides-target-yields-to-hard-cap): a definition normally ships with a caller, and here the caller is the next slice up. Say so in the MR.
 
-The first four are cut at split time. Contract and cleanup start as pending rows, because cutting them now would be a stacked MR by another name and would go stale before the earlier steps merge.
+The first three are always cut at split time, and so is wiring that only touches code already on trunk. Wiring that calls code from this split, contract and cleanup start as pending rows, because cutting them now would be a stacked MR by another name and would go stale before the earlier steps merge. A pending wiring step is cut once every MR it calls has merged.
 
 ## Plan
 
 Run Split's [preflight](split.md#step-1-pre-flight) and [analyze and goals](split.md#step-2-analyze-and-confirm-split-goals) first, with trunk as the base. Then sort the slices, run the dependency check, and show the plan. This replaces Split's Step 3 for a sequence.
 
-One row per step, in order. A stacked pair nests under one step number as `a` and `b`. Pending rows go last.
+One row per step, in order. A stacked pair nests under one step number as `a` and `b`. Pending rows go last, including wiring that calls code from this split ("cut after step N merges").
 
 | Step | Kind | Branch | Weighted size | Targets | Safe alone because |
 |---|---|---|---|---|---|
 | 1 | refactor | `rename-payment-client` | 140 | trunk | no behavior change |
 | 2a | expand | `refund-column` | 60 | trunk | additive column, nothing reads it yet |
 | 2b | dark-code | `refund-service` | 310 | 2a's branch | merges after 2a |
-| 3 | wiring | `refund-wiring` | 90 | trunk | behind `refund_v2`, default off |
-| pending | cleanup | none | none | trunk | cut after 1 to 3 have merged |
+| pending | wiring | none | none | trunk | cut after step 2b merges, because it calls `refund-service`. Behind `refund_v2`, default off |
+| pending | cleanup | none | none | trunk | cut after the wiring step has merged |
 
 Under the table, give the shape and its one-line reason. Then ask with AskUserQuestion, and nothing changes until the user picks:
 
@@ -63,7 +63,7 @@ The weights come from `analyze.sh` and follow Split's targets. A slice over the 
 
 A wiring slice that turns on new behavior needs a gate, or it isn't safe alone. If the slice already checks a flag, name it in the plan and move on.
 
-If it doesn't, find the repo's existing flag helper (search for how other code reads a flag, such as a `feature_enabled` or `is_flag_on` call, a flags module, or a config of flag names). Then propose the gate in the plan: the flag name, the check, and where it goes. On approval, add it as its own commit in the wiring MR, default off, using that helper.
+If it doesn't, find the repo's existing flag helper (search for how other code reads a flag, such as a `feature_enabled` or `is_flag_on` call, a flags module, or a config of flag names). Then propose the gate in the plan: the flag name, the check, and where it goes. On approval, add it as its own commit in the wiring MR, default off, using that helper. When the wiring is pending, the gate goes in when the MR is cut, after the code it calls has merged.
 
 If you find no helper, say so and ask the user how to gate the behavior. Don't invent a flag system, and don't add anything on your own. A gated wiring slice also adds a pending cleanup row that names the flag.
 
@@ -89,7 +89,9 @@ Rows 2 and 3 are this repo's. Row 2 is an `expand` slice and row 3 is a pending 
 
 ## Build
 
-After approval, build each sequence slice as its own branch cut from trunk, push it, and open it against trunk. Cut, gate and test every new slice first, and cut the existing MR's slice last ([step 7](#build)), because resetting the existing branch removes the full diff that `extract.sh` copies from.
+After approval, build each sequence slice that's cut at split time as its own branch cut from trunk, push it, and open it against trunk. Cut, gate and test every new slice first, and cut the existing MR's slice last ([step 7](#build)), because resetting the existing branch removes the full diff that `extract.sh` copies from.
+
+Pending steps, including wiring that calls code from this split, aren't built now. They're cut later, as in [Cut pending wiring](#cut-pending-wiring).
 
 1. **Cut the branch.** Pin the variables, then extract the slice's files. `extract.sh` makes `backup/<branch>_<timestamp>` first.
 
@@ -170,7 +172,7 @@ When Step 0 shows a `sequence`, the router has printed the map and the user pick
 
 ## Land a sequence
 
-The user merges. The skill never runs a merge command, and it checks before the merge and syncs after. Any MR in a sequence can be merged first, so run the checks on whichever one the user picks.
+The user merges. The skill never runs a merge command, and it checks before the merge and syncs after. Any MR open at the same time can be merged first, so run the checks on whichever one the user picks.
 
 Run today's [pre-merge checks](land.md#pre-merge-checks-on-the-bottom-pr) on that MR: CI, review, up to date and not a draft. In place of the bottom check, require `base == trunk`. List every blocker in one message and stop. The second half of a stacked pair isn't ready until its first half has merged, so send that to [Land](land.md) instead.
 
@@ -182,9 +184,13 @@ After the user says it merged:
 2. Refresh the sequence map in every remaining header, with the merged row marked, so the headers stay true. Show the plan and get approval before editing.
 3. Delete the merged local branch only if its tip equals the merged head, as in [Land's step 6](land.md#classic-stack-github-ghes-gitlab). Compare `git rev-parse <branch>` with the merged PR's head. If they differ, keep the branch and tell the user. When they match, run `git branch -D <branch>`, which is expected after a squash merge. Keep `backup/*` branches.
 
+### Cut pending wiring
+
+When the sequence map shows that every MR a pending wiring step calls has merged, offer to cut it. While any of those MRs is still open, don't offer it. On approval, cut the wiring from fresh trunk with its [flag gate](#flag-gates) as its own commit, default off. Test it alone on trunk, then open it against trunk, ready for review, with the [sequence header](#sequence-header). Pending wiring is the last step before cleanup, so cleanup waits for it.
+
 ## Offer flag cleanup
 
-Offer to cut the cleanup MR once every step cut in this repo has merged: refactor, dark code, expand, wiring, and both halves of any stacked pair. Pending `contract` steps and other repos' pending rows don't block the offer. In the offer, ask the user to confirm the flag has been fully on in production long enough to trust it, and cut nothing until they confirm. Don't infer that from the merges. Say what the cleanup holds before asking to proceed.
+Offer to cut the cleanup MR once every step cut in this repo has merged: refactor, dark code, expand, wiring, and both halves of any stacked pair. Wiring counts once it has been cut and merged. A wiring step that is still pending blocks the offer, because the flag isn't wired yet. Pending `contract` steps and other repos' pending rows don't block the offer. In the offer, ask the user to confirm the flag has been fully on in production long enough to trust it, and cut nothing until they confirm. Don't infer that from the merges. Say what the cleanup holds before asking to proceed.
 
 The plan names the flag, the files that check it, and every other place that reads it, including other repos. After approval, cut one MR from fresh trunk that removes the flag checks and the dead branches they guard, with the [sequence header](#sequence-header) and `kind=cleanup`. It targets trunk and opens ready, as in [Build](#build). The extra readers go in the description as a list, so a reviewer can check none is missed.
 

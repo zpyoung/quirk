@@ -1,11 +1,11 @@
 ---
 name: stacking-prs
-description: Use when splitting a large branch into smaller PRs/MRs, either a stack or independent MRs that each target main or trunk and can merge in any order. Also use when managing or updating an existing stack or sequence (review feedback on a lower PR, trunk moved, a broken chain), or when landing or merging one and syncing the rest after a merge. Also use when a reviewer asks to "make this PR smaller" or the user invokes /stacking-prs.
+description: Use when splitting a large branch into smaller PRs/MRs, either a stack or independent MRs that each target main or trunk and can merge alone, and those open at the same time can merge in any order. Also use when managing or updating an existing stack or sequence (review feedback on a lower PR, trunk moved, a broken chain), or when landing or merging one and syncing the rest after a merge. Also use when a reviewer asks to "make this PR smaller" or the user invokes /stacking-prs.
 ---
 
 # Stacking PRs/MRs: split, manage, land
 
-A stack is a chain of PRs/MRs where each one except the bottom targets the one below it. A sequence is a set where every PR/MR targets trunk and is safe to merge alone, in any order. This skill covers the whole life of both, including stacks it didn't create. This file picks the phase and holds the rules every phase obeys. Each phase has its own reference file, so read only the one you're in.
+A stack is a chain of PRs/MRs where each one except the bottom targets the one below it. A sequence is a set where every PR/MR targets trunk and is safe to merge alone, and the ones open at the same time can merge in any order. This skill covers the whole life of both, including stacks it didn't create. This file picks the phase and holds the rules every phase obeys. Each phase has its own reference file, so read only the one you're in.
 
 **Announce:** "I'm using the stacking-prs skill to <split this branch | manage this stack or sequence | land this stack or sequence>."
 
@@ -19,7 +19,7 @@ Run detection first and show the result. It only reads. It never fetches, checks
 
 It prints JSON: `forge` (`github`, `ghes`, `gitlab`, `none`), `mode` (`native`, `classic`, `local`), `in_stack`, `trunk`, `native_available`, `gh_stack_installed`, `layers[]`, `merged_parents[]`, `warnings[]`, and `sequence`. `sequence` is always present: `null`, or `{id, members[]}` when the current MR's header marks it as part of a sequence. If the forge CLI is missing or its PR/MR listing fails, it falls back to `local` mode with a `forge_unavailable` warning and still exits 0. It exits 1 only for a usage error, a non-repo, a detached HEAD, or no `jq`. Read the error and stop.
 
-When `sequence` is non-null, print a sequence map instead: members in step order with kind, PR/MR, state, CI, review, and the current one marked, then the pending steps read from the current MR's header. Otherwise, when `in_stack` is true, print the stack map before asking anything. List layers bottom first, mark the current one, and show each layer's PR, state, CI, review, and whether it's behind its parent. Mention every warning that applies:
+When `sequence` is non-null, print a sequence map instead: members in step order with kind, PR/MR, state, CI, review, and the current one marked, then the pending steps read from the current MR's header, pending wiring included. Otherwise, when `in_stack` is true, print the stack map before asking anything. List layers bottom first, mark the current one, and show each layer's PR, state, CI, review, and whether it's behind its parent. Mention every warning that applies:
 
 | Warning | Say |
 |---|---|
