@@ -4,9 +4,10 @@
 
 **Status**: Approved · Tech spec: authored (`tech.md`; tier gate fired: crosses script and docs, >3 files)
 
-**Amendments:** none yet.
+**Amendments:**
+- 2026-12-04: A scratch-repo dry run showed a wiring slice can't build on trunk before the code it calls has merged, because the import fails before any flag is read. The user chose: wiring that calls code from the same split is a pending step, cut and opened once those MRs merge, the same way cleanup is. Wiring that only touches code already on trunk is still cut at split time. "Any order" now holds for the MRs open at the same time. The conceptual model, SC-1, SC-2, SC-6 and SC-8 are amended to match, and SC-10 is new.
 
-quirk:stacking-prs learns a second way to split a large branch. Besides a stack, where each PR/MR targets the one below it, the skill can now produce a **sequence**, where every MR targets trunk and is safe to merge and deploy on its own, in any order. Reviewers can then work on every MR at once, and approvals survive because no MR ever changes its target. Split leads with a sequence and falls back to a stack, whole or just for a dependent pair, when the diff can't be cut into independent slices.
+quirk:stacking-prs learns a second way to split a large branch. Besides a stack, where each PR/MR targets the one below it, the skill can now produce a **sequence**, where every MR targets trunk and is safe to merge and deploy on its own, in any order among the MRs open at the same time. Reviewers can then work on every MR at once, and approvals survive because no MR ever changes its target. Split leads with a sequence and falls back to a stack, whole or just for a dependent pair, when the diff can't be cut into independent slices.
 
 ## Conceptual model
 
@@ -21,10 +22,10 @@ A sequence is ordered, but nothing enforces the order. Each slice's **kind** fix
 1. **Refactor.** Moves and renames with no behavior change.
 2. **Dark code.** New code nothing calls yet, shipped with its tests. The tests act as the caller. Split already allows this exception at a layer boundary.
 3. **Expand.** A contract's new shape (a payload, an event or a shared table) added alongside the old one.
-4. **Wiring.** The new code switched on behind a flag that is off by default.
+4. **Wiring.** The new code switched on behind a flag that is off by default. Wiring that calls code from the same split starts as a pending step and is cut once that code has merged, because it can't build on trunk before then.
 5. **Contract** and **Cleanup.** Dropping the old contract shape and removing the flag. Neither can be cut at split time, so both start as pending steps.
 
-Merging out of order is still safe. Merging in order is what keeps each MR easy to review. These kinds follow the published branch-by-abstraction and parallel-change patterns.
+Every MR open at the same time can merge in any order. Merging in order is what keeps each MR easy to review. These kinds follow the published branch-by-abstraction and parallel-change patterns.
 
 The skill keeps its name, `stacking-prs`. Its description and trigger evals widen to cover phrasing like "split this into independent MRs" and "MRs that each target main".
 
@@ -56,13 +57,13 @@ The skill keeps its name, `stacking-prs`. Its description and trigger evals wide
 1. **SC-1: a branch that slices cleanly becomes a sequence**
    - **Given** a feature branch with a rename, a new service plus its tests, and a call site that uses the service
    - **When** the user runs the skill and Split plans the branch
-   - **Then** the plan is a sequence of three MRs, each targeting trunk with its kind and safe-alone reason. A cleanup step is pending only if the wiring adds a flag. After approval, each MR is opened against trunk and ready for review.
+   - **Then** the plan is a sequence of two MRs, each targeting trunk with its kind and safe-alone reason, followed by a pending wiring step (it calls `RefundService`, which isn't on trunk yet) and a pending cleanup step for the flag the wiring will add. After approval, the two MRs are opened against trunk and ready for review.
    - **Data before:** **Feature branch**: 1,100 weighted lines*; rename of `PaymentClient`; new `RefundService` with tests; checkout calls `RefundService`
    - **Walkthrough:**
      1. The skill sorts the rename as a refactor, `RefundService` and its tests as dark code, and the checkout call as wiring.
-     2. Each slice builds and tests on trunk alone, because the wiring gets a proposed flag gate. ✓ shape: sequence
-     3. The user approves the plan with the flag gate.
-   - **Data after:** **MR 1 (refactor)**: ✓ targets trunk, "no behavior change"; **MR 2 (dark code)**: ✓ targets trunk, "no callers yet"; **MR 3 (wiring)**: ✓ targets trunk, "behind `refund_v2`*, default off"; **Cleanup**: pending, flag `refund_v2`*
+     2. The refactor and the dark code each build and test on trunk alone. The wiring imports `RefundService`, so it can't build until the dark code merges. ✓ shape: sequence, wiring pending
+     3. The user approves the plan, including the flag gate the wiring will carry.
+   - **Data after:** **MR 1 (refactor)**: ✓ targets trunk, "no behavior change"; **MR 2 (dark code)**: ✓ targets trunk, "no callers yet"; **Wiring**: pending, cut after MR 2 merges, behind `refund_v2`*, default off; **Cleanup**: pending, flag `refund_v2`*
 
 2. **SC-2: a dependent pair becomes a stack inside the plan**
    - **Given** a branch where a migration adds a column and new code reads it
@@ -75,8 +76,8 @@ The skill keeps its name, `stacking-prs`. Its description and trigger evals wide
      | 1 | Refactor | trunk | no behavior change |
      | 2a | Expand (migration) | trunk | additive column, nothing reads it yet |
      | 2b | Dark code | step 2a's branch (stacked) | merges after 2a |
-     | 3 | Wiring | trunk | behind flag, default off |
-     | Pending | Cleanup | trunk | cut after 1-3 merge |
+     | Pending | Wiring | trunk | cut after 2b merges; behind flag, default off |
+     | Pending | Cleanup | trunk | cut after the wiring merges |
 
 3. **SC-3: everything depends on everything**
    - **Given** a branch whose slices all fail the stand-alone check
@@ -102,7 +103,7 @@ The skill keeps its name, `stacking-prs`. Its description and trigger evals wide
      | 4 | consumer* | stop reading `reason_code`* | removal: writers stop first |
 
 6. **SC-6: coming back to a sequence**
-   - **Given** a sequence of three MRs and a pending cleanup step, with the user checked out on MR 2's branch
+   - **Given** a sequence of two MRs, a pending wiring step and a pending cleanup step, with the user checked out on MR 2's branch
    - **When** the user runs the skill
    - **Then** Step 0 prints the sequence map, never "not in a stack". The router offers Manage, Land, or Split this MR further.
    - **Sequence map:**
@@ -111,7 +112,7 @@ The skill keeps its name, `stacking-prs`. Its description and trigger evals wide
      |---|---|---|---|---|---|
      | 1 | Refactor | !101* | merged | pass | approved |
      | 2 (current) | Dark code | !102* | open | pass | review required |
-     | 3 | Wiring | !103* | open | pending | approved |
+     | Pending | Wiring | none | not cut | none | none |
      | Pending | Cleanup | none | not cut | none | none |
 
 7. **SC-7: a review fix on one MR**
@@ -120,14 +121,19 @@ The skill keeps its name, `stacking-prs`. Its description and trigger evals wide
    - **Then** the fix is a commit on MR 2's branch only. When trunk has moved, that branch alone is rebased on trunk, with a backup and a lease push. No other MR moves. A fix on one half of a stacked pair uses today's Manage flow for that pair.
 
 8. **SC-8: landing out of order**
-   - **Given** MR 3 (wiring) passes every check and MR 2 (dark code) is still open
-   - **When** the user picks Land for MR 3
-   - **Then** the skill runs today's pre-merge checks, with "targets trunk" in place of the bottom check, reports MR 3 ready, and adds a non-blocking warning that it merges before its dark code. The user merges it. Afterward, the skill refreshes the map in every remaining header and deletes the merged local branch under today's tip check.
+   - **Given** MR 2 (dark code) passes every check and MR 1 (refactor) is still open
+   - **When** the user picks Land for MR 2
+   - **Then** the skill runs today's pre-merge checks, with "targets trunk" in place of the bottom check, reports MR 2 ready, and adds a non-blocking warning that it merges before the refactor. The user merges it. Afterward, the skill refreshes the map in every remaining header and deletes the merged local branch under today's tip check.
 
 9. **SC-9: offering flag cleanup**
    - **Given** a sequence where every step except the pending cleanup has merged
    - **When** the user runs the skill
    - **Then** the skill offers to cut the cleanup MR. On approval, the MR removes the flag checks and dead branches, targets trunk, and lists every other place the flag is read. It reminds the user to remove the flag record in the flag service after the MR deploys.
+
+10. **SC-10: cutting pending wiring**
+   - **Given** a sequence whose pending wiring step calls code from MR 2, and MR 2 has merged
+   - **When** the user runs the skill
+   - **Then** the sequence map shows the wiring step as ready to cut, and the skill offers to cut it. On approval, the wiring is cut from fresh trunk with its flag gate (default off), tested alone on trunk, and opened against trunk ready for review, with the sequence header. While MR 2 is still open, the skill doesn't offer it.
 
 ## Scope and non-goals
 
