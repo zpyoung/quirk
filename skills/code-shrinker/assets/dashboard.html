@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code Shrinker</title>
+<style>
+:root {
+  color-scheme: dark;
+  --gray-1:#050607; --gray-2:#0c0e10; --gray-3:#16181b; --gray-4:#1f2224; --gray-5:#272a2d;
+  --gray-6:#323538; --gray-7:#414448; --gray-8:#5b5f62; --gray-9:#6b6e72; --gray-10:#787c7f;
+  --gray-11:#b1b4b8; --gray-12:#eceef0;
+  --line-2:rgba(215,228,254,.08); --line:rgba(227,245,255,.12); --line-strong:rgba(232,243,254,.22);
+  --green-3:#131e09; --green-7:#3f6114; --green-9:#76b900; --green-11:#8bce37; --green-12:#caf0a7; --on-ok:#1b2611;
+  --red-3:#2f0409; --red-7:#8a2a33; --red-9:#e6364e; --red-11:#ff9597;
+  --yellow-3:#1f1800; --yellow-7:#605110; --yellow-9:#fdd506; --yellow-11:#f5cf1b; --on-warn:#282109;
+  --blue-3:#021a38; --blue-7:#1e5797; --blue-9:#248fff; --blue-11:#7ab6ff; --on-info:#0c1929;
+  --bg:var(--gray-1); --panel:var(--gray-2); --panel-2:var(--gray-3); --panel-3:var(--gray-4);
+  --ink:var(--gray-12); --ink-2:var(--gray-11); --ink-3:#868b90; --mute:var(--gray-8);
+  --serif:"Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --radius:14px; --radius-s:9px; --pill:999px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(1000px 440px at 50% -160px,rgba(145,180,225,.10),transparent 72%),
+             radial-gradient(600px 320px at 85% 95%,rgba(118,185,0,.06),transparent 70%);
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.app{display:flex;flex-direction:column;min-height:100vh;width:100%;max-width:100vw;overflow-x:clip}
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:10px 18px;border-bottom:1px solid var(--line);background:rgba(12,14,16,.88);backdrop-filter:blur(10px);
+  position:sticky;top:0;z-index:20;
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.mark{display:inline-flex;align-items:center;gap:7px;font-weight:700;letter-spacing:-.02em;font-size:15px;white-space:nowrap}
+.mark svg{width:20px;height:20px;flex:none}
+.proj{color:var(--ink-2);font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--pill);font-family:var(--mono);font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--panel-2);white-space:nowrap}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--ink-3)}
+.pill.wait{background:var(--yellow-3);border-color:var(--yellow-7);color:var(--yellow-11)}.pill.wait .dot{background:var(--yellow-9)}
+.pill.run{background:var(--blue-3);border-color:var(--blue-7);color:var(--blue-11)}.pill.run .dot{background:var(--blue-9)}
+.pill.ok{background:var(--green-3);border-color:var(--green-7);color:var(--green-11)}.pill.ok .dot{background:var(--green-9)}
+.pill.fail{background:var(--red-3);border-color:var(--red-7);color:var(--red-11)}.pill.fail .dot{background:var(--red-9)}
+.nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tab{background:transparent;border:1px solid var(--line);color:var(--ink-2);padding:5px 11px;border-radius:var(--pill);font-size:12px;font-weight:500;transition:.15s}
+.tab:hover{border-color:var(--line-strong);color:var(--ink)}
+.tab.active{background:var(--panel-3);border-color:var(--green-7);color:var(--green-11)}
+.search{
+  background:var(--panel-2);border:1px solid var(--line);border-radius:var(--pill);
+  padding:5px 11px;font-size:12px;width:185px;outline:none;color:var(--ink);
+}
+.search:focus{border-color:var(--blue-7)}
+
+main{flex:1;display:flex;flex-direction:column;position:relative}
+.view{display:none;flex:1;flex-direction:column}
+.view.active{display:flex}
+
+/* Star Sky View */
+.sky-wrap{position:relative;flex:1;min-height:460px;overflow:hidden;display:flex;flex-direction:column}
+#skyCanvas{width:100%;height:100%;flex:1;display:block;cursor:grab}
+#skyCanvas:active{cursor:grabbing}
+.sky-controls{
+  position:absolute;top:14px;right:16px;display:flex;gap:6px;z-index:6;flex-wrap:wrap;justify-content:flex-end;
+}
+.ctrl{
+  background:rgba(12,14,16,.84);border:1px solid var(--line);color:var(--ink-2);
+  padding:5px 10px;border-radius:var(--pill);font-family:var(--mono);font-size:11px;backdrop-filter:blur(6px);
+}
+.ctrl:hover,.ctrl.on{border-color:var(--line-strong);color:var(--ink);background:var(--panel-2)}
+.ctrl.on{border-color:var(--green-7);color:var(--green-11)}
+.facts-banner{
+  position:absolute;top:14px;left:16px;z-index:6;display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100% - 260px);min-width:0;
+}
+.fact-chip{
+  background:rgba(12,14,16,.84);border:1px solid var(--line);border-radius:var(--radius-s);
+  padding:6px 10px;backdrop-filter:blur(6px);font-size:12px;
+}
+.fact-chip b{font-family:var(--serif);font-size:17px;font-weight:600;margin-right:5px;color:var(--ink)}
+.fact-chip.good b{color:var(--green-11)}
+.fact-chip span{color:var(--ink-3);font-family:var(--mono);font-size:11px}
+
+.inspector{
+  position:absolute;right:16px;bottom:16px;width:330px;max-width:calc(100% - 32px);z-index:8;
+  background:rgba(12,14,16,.94);border:1px solid var(--line-strong);border-radius:var(--radius);
+  padding:14px;box-shadow:0 20px 50px rgba(0,0,0,.75);backdrop-filter:blur(10px);
+  display:none;
+}
+.inspector.open{display:block}
+.ins-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.ins-title{font-family:var(--serif);font-size:17px;font-weight:600;margin:0;word-break:break-word}
+.ins-close{background:none;border:0;color:var(--ink-3);font-size:16px;line-height:1;padding:2px 6px}
+.ins-path{font-family:var(--mono);font-size:11px;color:var(--ink-3);margin:4px 0 10px;word-break:break-all}
+.ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.ins-stat{background:var(--panel-2);border:1px solid var(--line-2);border-radius:8px;padding:7px 9px}
+.ins-stat small{display:block;font-family:var(--mono);font-size:10px;color:var(--ink-3);text-transform:uppercase}
+.ins-stat b{font-family:var(--mono);font-size:13px}
+.ins-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.tag{font-family:var(--mono);font-size:10.5px;padding:2px 7px;border-radius:var(--pill);background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2)}
+.tag.warn{background:var(--yellow-3);border-color:var(--yellow-7);color:var(--yellow-11)}
+.tag.ok{background:var(--green-3);border-color:var(--green-7);color:var(--green-11)}
+.tag.blue{background:var(--blue-3);border-color:var(--blue-7);color:var(--blue-11)}
+.tag.bad{background:var(--red-3);border-color:var(--red-7);color:var(--red-11)}
+
+/* Bottom Stage & Legend Bar */
+.footbar{
+  border-top:1px solid var(--line);background:rgba(12,14,16,.94);padding:10px 18px 12px;
+  display:flex;flex-direction:column;gap:8px;
+}
+.foot-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sentence{font-size:13px;color:var(--ink-2)}
+.legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.leg-btn{
+  display:inline-flex;align-items:center;gap:5px;background:transparent;border:1px solid transparent;
+  padding:2px 7px;border-radius:var(--pill);font-family:var(--mono);font-size:11px;color:var(--ink-2);
+}
+.leg-btn:hover,.leg-btn.active{border-color:var(--line-strong);background:var(--panel-2);color:var(--ink)}
+.sw{width:8px;height:8px;border-radius:50%;display:inline-block}
+.sw.dim{background:#8b9198}.sw.ready{background:#eef3f8;box-shadow:0 0 6px rgba(255,255,255,.6)}
+.sw.wrote{background:#4c7614}.sw.pass{background:#8bce37;box-shadow:0 0 7px rgba(139,206,55,.7)}
+.sw.fail{background:#e6364e}.sw.kept{background:#248fff}.sw.out{background:#3a3e44}
+.sw.gap{background:transparent;border:2px solid #fdd506}
+
+.stage-track{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.stg{display:flex;flex-direction:column;gap:4px}
+.stg-bar{height:4px;border-radius:99px;background:var(--gray-5);overflow:hidden}
+.stg.done .stg-bar{background:var(--green-9)}
+.stg.now .stg-bar{background:var(--blue-9)}
+.stg.wait .stg-bar{background:var(--yellow-9)}
+.stg.fail .stg-bar{background:var(--red-9)}
+.stg-lbl{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stg.now .stg-lbl,.stg.done .stg-lbl{color:var(--ink-2)}
+
+/* Content containers for Scope / Progress / Report */
+.wrap{max-width:1120px;width:100%;margin:0 auto;padding:20px 18px 40px;display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.panel h2{font-family:var(--serif);font-size:20px;font-weight:500;margin:0 0 6px}
+.panel h3{font-family:var(--serif);font-size:16px;font-weight:500;margin:0 0 10px}
+.sub{color:var(--ink-3);font-size:13px;margin:0 0 12px}
+.scope-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.presets{display:flex;gap:6px;flex-wrap:wrap}
+.btn{
+  background:var(--panel-2);border:1px solid var(--line);color:var(--ink);
+  padding:6px 12px;border-radius:var(--pill);font-size:12px;font-weight:500;
+}
+.btn:hover{border-color:var(--line-strong);background:var(--panel-3)}
+.btn.primary{background:var(--green-9);border-color:var(--green-11);color:var(--on-ok);font-weight:700}
+.btn.primary:hover{background:var(--green-11)}
+.meter{height:8px;border-radius:99px;background:var(--gray-4);overflow:hidden;display:flex;margin:8px 0 6px}
+.meter .seg-shrink{background:var(--green-9);transition:width .2s}
+.meter .seg-carry{background:var(--blue-9);transition:width .2s}
+.meter-meta{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+
+.group-box{border:1px solid var(--line-2);border-radius:var(--radius-s);margin-bottom:10px;overflow:hidden}
+.group-hd{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 12px;background:var(--panel-2);font-weight:600;font-size:13px;
+}
+.group-hd small{font-family:var(--mono);color:var(--ink-3);font-weight:400}
+.cap-row{
+  display:grid;grid-template-columns:26px 1fr auto auto auto;align-items:center;gap:10px;
+  padding:8px 12px;border-top:1px solid var(--line-2);transition:background .12s;
+}
+.cap-row:hover{background:rgba(255,255,255,.025)}
+.cap-row.carried{background:rgba(36,143,255,.08)}
+.cap-row.dropped{opacity:.48}
+.cap-name{min-width:0}
+.cap-name strong{display:block;font-size:13px;word-break:break-word}
+.cap-name span{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k-btn{
+  background:var(--panel-2);border:1px solid var(--line);color:var(--ink-3);
+  border-radius:6px;padding:3px 7px;font-family:var(--mono);font-size:11px;
+}
+.k-btn.on{background:var(--blue-3);border-color:var(--blue-7);color:var(--blue-11)}
+
+/* Cards & Tables */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:15px}
+.card .eyebrow{font-family:var(--mono);font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em}
+.card .big{font-family:var(--serif);font-size:30px;font-weight:500;margin:4px 0;font-variant-numeric:tabular-nums}
+.card .big.good{color:var(--green-11)}
+.card .detail{font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line-2);text-align:left;vertical-align:middle}
+thead th{font-family:var(--mono);font-size:11px;color:var(--ink-3);text-transform:uppercase;background:var(--panel-2)}
+td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-size:12px}
+.activity{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.activity li{display:flex;gap:10px;align-items:baseline;font-size:13px;padding:7px 10px;background:var(--panel-2);border-radius:8px;border:1px solid var(--line-2)}
+.activity time{font-family:var(--mono);font-size:11px;color:var(--ink-3);white-space:nowrap}
+.toast{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--green-3);
+  border:1px solid var(--green-7);color:var(--green-12);padding:8px 16px;border-radius:var(--pill);
+  font-size:12.5px;z-index:40;display:none;
+}
+.toast.show{display:block}
+@media(max-width:720px){
+  .topbar{padding:8px 12px}
+  .proj{max-width:130px}
+  .search{display:none}
+  .stage-track .stg-lbl{display:none}
+  .footbar{padding:8px 12px 10px}
+  .cap-row{grid-template-columns:24px 1fr auto}
+  .cap-row .hide-sm{display:none}
+  .facts-banner{max-width:100%;position:static;padding:8px 12px 0;gap:6px}
+  .fact-chip{padding:5px 8px;font-size:11.5px;max-width:100%}
+  .fact-chip b{font-size:14px}
+  .sky-controls{top:auto;bottom:10px;left:12px;right:auto}
+  .inspector{left:12px;right:12px;width:auto}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5 17L9 7L15 16L19 6" stroke="#76b900" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="5" cy="17" r="2.1" fill="#eceef0"/><circle cx="9" cy="7" r="2.3" fill="#8bce37"/>
+          <circle cx="15" cy="16" r="2.1" fill="#7ab6ff"/><circle cx="19" cy="6" r="2.5" fill="#caf0a7"/>
+        </svg>
+        code-shrinker
+      </span>
+      <span class="proj" id="projName"></span>
+      <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Loading</span></span>
+    </div>
+    <div class="nav">
+      <button class="tab active" data-view="sky">Star Sky</button>
+      <button class="tab" data-view="scope">Scope</button>
+      <button class="tab" data-view="progress">Progress</button>
+      <button class="tab" data-view="report">Report</button>
+      <input class="search" id="searchBox" type="search" placeholder="Find capability…">
+    </div>
+  </header>
+
+  <main>
+    <section class="view active" id="view-sky">
+      <div class="sky-wrap">
+        <div class="facts-banner" id="factsBanner"></div>
+        <div class="sky-controls">
+          <button class="ctrl" id="btnDim">3D | 2D</button>
+          <button class="ctrl" id="btnStatic">Static</button>
+          <button class="ctrl" id="btnReset">Whole tree</button>
+        </div>
+        <canvas id="skyCanvas"></canvas>
+        <aside class="inspector" id="inspector">
+          <div class="ins-head">
+            <h3 class="ins-title" id="insTitle"></h3>
+            <button class="ins-close" id="insClose" aria-label="Close">×</button>
+          </div>
+          <div class="ins-path" id="insPath"></div>
+          <div class="ins-grid" id="insGrid"></div>
+          <div class="ins-tags" id="insTags"></div>
+          <p class="sub" id="insNotes" style="margin:8px 0 0"></p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="view-scope">
+      <div class="wrap">
+        <div class="panel">
+          <h2>Choose what to shrink, carry, or drop</h2>
+          <p class="sub">Untick capabilities to drop from scope. Click <code>◆ Keep</code> to carry a file byte-for-byte (lockfiles, generated code, immutable glue) so it is excluded from the rewrite budget.</p>
+          <div class="scope-bar">
+            <div class="presets">
+              <button class="btn" id="preCore">Source only (carry rest)</button>
+              <button class="btn" id="preAll">All rewriteable</button>
+              <button class="btn" id="preReset">Reset defaults</button>
+            </div>
+            <div class="presets">
+              <button class="btn" id="btnAuditOnly">Stop at Audit</button>
+              <button class="btn primary" id="btnSubmitScope">Submit &amp; Start</button>
+            </div>
+          </div>
+          <div class="meter">
+            <div class="seg-shrink" id="mShrink" style="width:0%"></div>
+            <div class="seg-carry" id="mCarry" style="width:0%"></div>
+          </div>
+          <div class="meter-meta" id="meterMeta"></div>
+        </div>
+        <div id="scopeGroups"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-progress">
+      <div class="wrap">
+        <div class="cards" id="passCards"></div>
+        <div class="panel">
+          <h3>Activity timeline</h3>
+          <ul class="activity" id="activityList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-report">
+      <div class="wrap">
+        <div class="cards" id="reportCards"></div>
+        <div class="panel">
+          <div class="scope-bar" style="margin-bottom:8px">
+            <h3 style="margin:0">By file category</h3>
+            <button class="btn" id="btnDownloadJson">Download JSON</button>
+          </div>
+          <div class="tbl-wrap"><table id="catTable"></table></div>
+        </div>
+        <div class="panel">
+          <h3>Capabilities &amp; files</h3>
+          <div class="tbl-wrap"><table id="capTable"></table></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footbar">
+    <div class="foot-top">
+      <div class="sentence" id="sentenceText"></div>
+      <div class="legend" id="legendBar"></div>
+    </div>
+    <div class="stage-track" id="stageTrack"></div>
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script id="shrink-bootstrap" type="application/json">__SHRINK_STATE_JSON__</script>
+<script>__SHRINK_LIVE_CONFIG__</script>
+<script>
+(() => {
+  const STATE_META = {
+    dim:   { label: 'To shrink', color: '#8b9198', glow: 'rgba(180,190,205,.25)' },
+    ready: { label: 'Frozen',    color: '#eef3f8', glow: 'rgba(240,248,255,.55)' },
+    wrote: { label: 'Rewritten', color: '#4c7614', glow: 'rgba(118,185,0,.35)' },
+    pass:  { label: 'Verified',  color: '#8bce37', glow: 'rgba(139,206,55,.72)' },
+    fail:  { label: 'Failed',    color: '#e6364e', glow: 'rgba(230,54,78,.72)' },
+    kept:  { label: 'Kept',      color: '#248fff', glow: 'rgba(36,143,255,.55)' },
+    out:   { label: 'Dropped',   color: '#464a50', glow: 'rgba(100,105,115,.15)' },
+  };
+  const LIVE = window.__SHRINK_LIVE__ || null;
+  let state = JSON.parse(document.getElementById('shrink-bootstrap').textContent || '{}');
+  let draftScope = {}; // id -> { in_scope, carry }
+  let activeView = 'sky';
+  let mode2D = false;
+  let staticSky = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let highlightState = null;
+  let searchTerm = '';
+  let selectedId = null;
+
+  // 3D camera state
+  let yaw = 0.4, pitch = 0.28, zoom = 1.0, drag = null;
+  let nodes = [], edges = [], dust = [];
+  for (let i = 0; i < 140; i++) {
+    dust.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.1 + 0.3, a: Math.random() * 0.28 + 0.06 });
+  }
+
+  const $ = id => document.getElementById(id);
+  const fmt = n => (n == null ? '—' : Number(n).toLocaleString());
+  const pct = (b, a) => (b > 0 ? ((b - a) * 100 / b).toFixed(1) + '%' : '0%');
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function syncDraftFromState() {
+    for (const c of (state.capabilities || [])) {
+      if (!draftScope[c.id]) draftScope[c.id] = { in_scope: c.in_scope !== false, carry: !!c.carry };
+    }
+  }
+
+  function buildGraph() {
+    nodes = []; edges = [];
+    const groups = state.groups || [];
+    const caps = state.capabilities || [];
+    const capById = Object.fromEntries(caps.map(c => [c.id, c]));
+    nodes.push({ id: '__root__', kind: 'root', label: state.project || 'target', x: 0, y: 0, z: 0, r: 7, state: 'ready' });
+    const gCount = Math.max(1, groups.length);
+    groups.forEach((g, gi) => {
+      const ang = (gi / gCount) * Math.PI * 2;
+      const gr = 115;
+      const gx = Math.cos(ang) * gr;
+      const gy = (gi % 2 === 0 ? -1 : 1) * 28 + Math.sin(ang * 2) * 18;
+      const gz = Math.sin(ang) * gr;
+      const gid = 'grp:' + g.id;
+      const children = (g.children || []).map(id => capById[id]).filter(Boolean);
+      const groupState = children.some(c => c.state === 'fail') ? 'fail'
+        : children.length && children.every(c => c.state === 'pass' || c.state === 'kept') ? 'pass'
+        : children.some(c => c.state === 'wrote' || c.state === 'pass') ? 'wrote'
+        : children.some(c => c.state === 'ready') ? 'ready'
+        : children.every(c => c.state === 'kept') ? 'kept' : 'dim';
+      nodes.push({ id: gid, kind: 'group', label: g.label, x: gx, y: gy, z: gz, r: 5.5, state: groupState, group: g, children });
+      edges.push([0, nodes.length - 1]);
+      const gIdx = nodes.length - 1;
+
+      const cCount = Math.max(1, children.length);
+      children.forEach((c, ci) => {
+        const spread = Math.min(Math.PI * 1.4, cCount * 0.45);
+        const ca = ang + ((ci - (cCount - 1) / 2) / Math.max(1, cCount - 1 || 1)) * spread;
+        const cr = 70 + (ci % 3) * 26;
+        const cx = gx + Math.cos(ca) * cr;
+        const cy = gy + ((ci % 5) - 2) * 24;
+        const cz = gz + Math.sin(ca) * cr;
+        const tok = Math.max(1, c.tokens_before || 1);
+        const radius = Math.max(3.4, Math.min(9.5, 2.5 + Math.log10(tok + 10) * 1.9));
+        nodes.push({ id: c.id, kind: 'cap', label: c.name, x: cx, y: cy, z: cz, r: radius, state: c.state || 'dim', cap: c, gap: !!c.gap });
+        edges.push([gIdx, nodes.length - 1]);
+      });
+    });
+  }
+
+  function project(n, w, h) {
+    if (mode2D) {
+      const idx = nodes.indexOf(n);
+      if (n.kind === 'root') return { sx: 70, sy: h / 2, sc: 1, z: 0 };
+      const groups = nodes.filter(x => x.kind === 'group');
+      if (n.kind === 'group') {
+        const gi = groups.indexOf(n);
+        const sy = ((gi + 1) / (groups.length + 1)) * (h - 80) + 40;
+        return { sx: w * 0.30, sy, sc: 1, z: 0 };
+      }
+      const caps = nodes.filter(x => x.kind === 'cap');
+      const ci = caps.indexOf(n);
+      const sy = ((ci + 1) / (caps.length + 1)) * (h - 60) + 30;
+      return { sx: w * 0.64 + ((ci % 2) * 45), sy, sc: 1, z: 0 };
+    }
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const x1 = n.x * cy - n.z * sy;
+    const z1 = n.x * sy + n.z * cy;
+    const y2 = n.y * cp - z1 * sp;
+    const z2 = n.y * sp + z1 * cp;
+    const fov = 560;
+    const sc = (fov / (fov + z2 + 260)) * zoom;
+    return { sx: w / 2 + x1 * sc, sy: h / 2 + y2 * sc, sc, z: z2 };
+  }
+
+  function matchesFilter(n) {
+    if (n.kind === 'root') return true;
+    const q = searchTerm.trim().toLowerCase();
+    if (q) {
+      if (n.kind === 'cap') return (n.cap.name + ' ' + n.cap.path + ' ' + (n.cap.symbols || []).join(' ')).toLowerCase().includes(q);
+      if (n.kind === 'group') return n.label.toLowerCase().includes(q) || (n.children || []).some(c => (c.name + ' ' + c.path).toLowerCase().includes(q));
+    }
+    if (highlightState) {
+      if (highlightState === 'gap') return n.kind === 'cap' ? !!n.gap : (n.children || []).some(c => c.gap);
+      return n.kind === 'cap' ? n.state === highlightState : (n.children || []).some(c => c.state === highlightState);
+    }
+    return true;
+  }
+
+  function drawSky() {
+    const canvas = $('skyCanvas');
+    if (!canvas || activeView !== 'sky') return;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = rect.width, h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Background stardust
+    for (const s of dust) {
+      ctx.fillStyle = `rgba(215,228,255,${s.a})`;
+      ctx.beginPath(); ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    const proj = nodes.map(n => ({ n, p: project(n, w, h) }));
+    // Draw edges
+    ctx.lineWidth = 1;
+    for (const [a, b] of edges) {
+      const pa = proj[a], pb = proj[b];
+      if (!pa || !pb) continue;
+      const lit = matchesFilter(pb.n);
+      const st = STATE_META[pb.n.state] || STATE_META.dim;
+      ctx.strokeStyle = lit ? (pb.n.state === 'pass' ? 'rgba(139,206,55,.32)' : pb.n.state === 'kept' ? 'rgba(36,143,255,.30)' : 'rgba(215,228,254,.16)') : 'rgba(215,228,254,.04)';
+      ctx.beginPath(); ctx.moveTo(pa.p.sx, pa.p.sy); ctx.lineTo(pb.p.sx, pb.p.sy); ctx.stroke();
+    }
+
+    // Sort back-to-front
+    const ordered = [...proj].sort((a, b) => b.p.z - a.p.z);
+    for (const { n, p } of ordered) {
+      const lit = matchesFilter(n);
+      const st = STATE_META[n.state] || STATE_META.dim;
+      const r = Math.max(2.2, n.r * p.sc);
+      ctx.save();
+      ctx.globalAlpha = lit ? 1 : 0.16;
+
+      if (n.kind === 'cap' && n.gap) {
+        ctx.strokeStyle = '#fdd506'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(p.sx, p.sy, r + 4.5, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (selectedId === n.id) {
+        ctx.strokeStyle = '#7ab6ff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.sx, p.sy, r + 6.5, 0, Math.PI * 2); ctx.stroke();
+      }
+      // Glow
+      const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, r * 3.2);
+      grad.addColorStop(0, st.glow); grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, r * 3.2, 0, Math.PI * 2); ctx.fill();
+
+      // Core star
+      ctx.fillStyle = st.color;
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2); ctx.fill();
+
+      // Label for groups, selected, or 2D mode
+      if (n.kind !== 'cap' || mode2D || selectedId === n.id || (searchTerm && lit)) {
+        ctx.fillStyle = lit ? '#dce2e8' : '#6b6e72';
+        ctx.font = n.kind === 'cap' ? '11px ui-monospace,monospace' : '600 11.5px system-ui,sans-serif';
+        ctx.fillText(n.label, p.sx + r + 6, p.sy + 4);
+      }
+      ctx.restore();
+    }
+    canvas._proj = ordered;
+  }
+
+  function tick() {
+    if (activeView === 'sky' && !mode2D && !staticSky && !drag) yaw += 0.0022;
+    drawSky();
+    requestAnimationFrame(tick);
+  }
+
+  function showInspector(node) {
+    const ins = $('inspector');
+    if (!node || node.kind === 'root') { ins.classList.remove('open'); selectedId = null; return; }
+    selectedId = node.id;
+    if (node.kind === 'group') {
+      const kids = node.children || [];
+      const tb = kids.reduce((s, c) => s + (c.tokens_before || 0), 0);
+      const ta = kids.reduce((s, c) => s + (c.tokens_after == null ? (c.tokens_before || 0) : c.tokens_after), 0);
+      $('insTitle').textContent = node.label;
+      $('insPath').textContent = `Group · ${kids.length} capabilities`;
+      $('insGrid').innerHTML = `
+        <div class="ins-stat"><small>Tokens</small><b>${fmt(tb)} → ${fmt(ta)}</b></div>
+        <div class="ins-stat"><small>Reduction</small><b>${pct(tb, ta)}</b></div>`;
+      $('insTags').innerHTML = kids.slice(0, 8).map(c => `<span class="tag">${esc(c.name)}</span>`).join('');
+      $('insNotes').textContent = '';
+      ins.classList.add('open');
+      return;
+    }
+    const c = node.cap;
+    const ta = c.tokens_after == null ? c.tokens_before : c.tokens_after;
+    const la = c.lines_after == null ? c.lines_before : c.lines_after;
+    const st = STATE_META[c.state] || STATE_META.dim;
+    $('insTitle').textContent = c.name;
+    $('insPath').textContent = `${c.path} · ${c.category}`;
+    $('insGrid').innerHTML = `
+      <div class="ins-stat"><small>State</small><b style="color:${st.color}">${st.label}${c.gap ? ' · gap' : ''}</b></div>
+      <div class="ins-stat"><small>Checks</small><b>${c.checks?.passed || 0} / ${c.checks?.total || 0}</b></div>
+      <div class="ins-stat"><small>Tokens</small><b>${fmt(c.tokens_before)} → ${fmt(ta)}</b></div>
+      <div class="ins-stat"><small>Lines</small><b>${fmt(c.lines_before)} → ${fmt(la)}</b></div>`;
+    const tags = [];
+    if (c.carry) tags.push(`<span class="tag blue">Kept (${esc(c.carry_reason || 'carry')})</span>`);
+    if (c.gap) tags.push('<span class="tag warn">Unverified gap</span>');
+    for (const f of (c.flags || [])) tags.push(`<span class="tag">${esc(f)}</span>`);
+    for (const s of (c.symbols || []).slice(0, 6)) tags.push(`<span class="tag">${esc(s)}</span>`);
+    $('insTags').innerHTML = tags.join('');
+    $('insNotes').textContent = c.notes || '';
+    ins.classList.add('open');
+  }
+
+  function renderChrome() {
+    const sum = state.summary || {};
+    $('projName').textContent = `${state.project || 'target'} · ${state.target?.kind || ''}:${state.target?.spec || ''}`;
+    const pill = $('statusPill');
+    const st = state.status || 'awaiting_scope';
+    const pillMap = {
+      awaiting_scope: ['wait', 'Needs scope'],
+      running: ['run', 'Running'],
+      succeeded: ['ok', 'Succeeded'],
+      completed_with_gaps: ['wait', 'Completed with gaps'],
+      delivered_with_failures: ['fail', 'Failed checks'],
+      audit_only: ['ok', 'Audit complete'],
+    };
+    const [cls, txt] = pillMap[st] || ['run', st];
+    pill.className = 'pill ' + cls;
+    $('statusText').textContent = txt;
+    document.title = (st === 'awaiting_scope' ? 'Needs you · ' : '') + (state.project || 'Code Shrinker');
+
+    // Facts chips on Sky
+    const el = sum.eligible_source || {};
+    const all = sum.all_files || {};
+    const chk = sum.checks || {};
+    $('factsBanner').innerHTML = `
+      <div class="fact-chip ${el.token_cut_pct > 0 ? 'good' : ''}"><b>${el.token_cut_pct > 0 ? '−' + el.token_cut_pct + '%' : fmt(el.tokens_before)}</b><span>${el.token_cut_pct > 0 ? 'source tokens (' + fmt(el.tokens_before) + '→' + fmt(el.tokens_after) + ')' : 'eligible source tokens'}</span></div>
+      <div class="fact-chip"><b>${fmt(all.lines_before)}${all.lines_after !== all.lines_before ? '→' + fmt(all.lines_after) : ''}</b><span>total lines (${sum.total_capabilities || 0} files)</span></div>
+      <div class="fact-chip"><b>${chk.passed || 0}/${chk.total || 0}</b><span>frozen checks</span></div>`;
+
+    $('sentenceText').textContent = state.sentence || '';
+
+    // Legend
+    const sc = sum.state_counts || {};
+    const items = ['dim', 'ready', 'wrote', 'pass', 'fail', 'kept', 'out'].filter(k => (sc[k] || 0) > 0);
+    let legHtml = items.map(k => `<button class="leg-btn ${highlightState === k ? 'active' : ''}" data-leg="${k}"><span class="sw ${k}"></span>${STATE_META[k].label} ${sc[k]}</button>`).join('');
+    if ((sum.gap_count || 0) > 0) {
+      legHtml += `<button class="leg-btn ${highlightState === 'gap' ? 'active' : ''}" data-leg="gap"><span class="sw gap"></span>Unverified ${sum.gap_count}</button>`;
+    }
+    $('legendBar').innerHTML = legHtml;
+
+    // 6-stage track
+    const curStage = state.stage || 1;
+    $('stageTrack').innerHTML = (state.stages || []).map(s => {
+      const stCls = s.id < curStage ? 'done'
+        : s.id === curStage ? (st === 'awaiting_scope' ? 'wait' : st === 'delivered_with_failures' ? 'fail' : st === 'succeeded' || st === 'audit_only' ? 'done' : 'now')
+        : '';
+      return `<div class="stg ${stCls}"><div class="stg-bar"></div><div class="stg-lbl">0${s.id} ${esc(s.label)}</div></div>`;
+    }).join('');
+  }
+
+  function renderScope() {
+    syncDraftFromState();
+    const caps = state.capabilities || [];
+    const totalTok = caps.reduce((s, c) => s + (c.tokens_before || 0), 0);
+    let shrinkTok = 0, carryTok = 0, selCount = 0, carryCount = 0;
+    for (const c of caps) {
+      const d = draftScope[c.id];
+      if (!d?.in_scope) continue;
+      selCount++;
+      if (d.carry) { carryTok += (c.tokens_before || 0); carryCount++; }
+      else { shrinkTok += (c.tokens_before || 0); }
+    }
+    const pShrink = totalTok ? (shrinkTok * 100 / totalTok) : 0;
+    const pCarry = totalTok ? (carryTok * 100 / totalTok) : 0;
+    $('mShrink').style.width = pShrink.toFixed(1) + '%';
+    $('mCarry').style.width = pCarry.toFixed(1) + '%';
+    $('meterMeta').innerHTML = `
+      <span>Selected: <b>${selCount}/${caps.length}</b></span>
+      <span style="color:var(--green-11)">To shrink: <b>${fmt(shrinkTok)} tok (${pShrink.toFixed(1)}%)</b></span>
+      <span style="color:var(--blue-11)">Carried as original: <b>${fmt(carryTok)} tok (${carryCount} files)</b></span>`;
+
+    const capById = Object.fromEntries(caps.map(c => [c.id, c]));
+    $('scopeGroups').innerHTML = (state.groups || []).map(g => {
+      const kids = (g.children || []).map(id => capById[id]).filter(Boolean);
+      const gTok = kids.reduce((s, c) => s + (c.tokens_before || 0), 0);
+      const rows = kids.map(c => {
+        const d = draftScope[c.id];
+        const rowCls = !d.in_scope ? 'dropped' : (d.carry ? 'carried' : '');
+        const flagHtml = (c.flags || []).slice(0, 2).map(f => `<span class="tag">${esc(f)}</span>`).join('');
+        return `<div class="cap-row ${rowCls}">
+          <input type="checkbox" data-chk="${c.id}" ${d.in_scope ? 'checked' : ''} ${c.locked ? 'disabled' : ''}>
+          <div class="cap-name"><strong>${esc(c.name)}</strong><span>${esc(c.path)}</span></div>
+          <div class="hide-sm">${flagHtml}</div>
+          <span class="tag">${fmt(c.tokens_before)} tok · ${fmt(c.lines_before)}L</span>
+          <button class="k-btn ${d.carry ? 'on' : ''}" data-carry="${c.id}" title="Keep original byte-for-byte">◆ ${d.carry ? 'Kept' : 'Keep'}</button>
+        </div>`;
+      }).join('');
+      return `<div class="group-box"><div class="group-hd"><span>${esc(g.label)}</span><small>${kids.length} files · ${fmt(gTok)} tok</small></div>${rows}</div>`;
+    }).join('');
+  }
+
+  function renderProgress() {
+    const passes = state.passes || [];
+    const el = state.summary?.eligible_source || {};
+    $('passCards').innerHTML = (passes.length ? passes : [
+      { label: 'Current baseline', tokens: el.tokens_before, lines: el.lines_before, tests: `${state.summary?.checks?.passed || 0}/${state.summary?.checks?.total || 0}` }
+    ]).map(p => `<div class="card">
+      <div class="eyebrow">${esc(p.label)}</div>
+      <div class="big ${p.cut_pct > 0 ? 'good' : ''}">${p.cut_pct ? '−' + p.cut_pct + '%' : fmt(p.tokens) + ' tok'}</div>
+      <div class="detail">${fmt(p.tokens)} tok · ${fmt(p.lines)} lines · checks ${esc(p.tests || '—')}</div>
+    </div>`).join('');
+
+    $('activityList').innerHTML = [...(state.activity || [])].reverse().map(a =>
+      `<li><time>${esc((a.at || '').replace('T', ' ').replace('Z', ''))}</time><span class="tag">0${a.stage || 1}</span><span>${esc(a.text)}</span></li>`
+    ).join('');
+  }
+
+  function renderReport() {
+    const sum = state.summary || {};
+    const el = sum.eligible_source || {};
+    const all = sum.all_files || {};
+    const chk = sum.checks || {};
+    $('reportCards').innerHTML = `
+      <div class="card"><div class="eyebrow">Eligible source tokens</div><div class="big ${el.token_cut_pct > 0 ? 'good' : ''}">${el.token_cut_pct > 0 ? '−' + el.token_cut_pct + '%' : fmt(el.tokens_before)}</div><div class="detail">${fmt(el.tokens_before)} → ${fmt(el.tokens_after)} tok (${fmt(el.lines_before)} → ${fmt(el.lines_after)} L)</div></div>
+      <div class="card"><div class="eyebrow">All files (incl. tests &amp; carried)</div><div class="big">${all.token_cut_pct > 0 ? '−' + all.token_cut_pct + '%' : fmt(all.tokens_before)}</div><div class="detail">${fmt(all.tokens_before)} → ${fmt(all.tokens_after)} tok · ${fmt(all.lines_before)} → ${fmt(all.lines_after)} L</div></div>
+      <div class="card"><div class="eyebrow">Frozen behavior checks</div><div class="big ${chk.failed ? '' : 'good'}">${chk.passed || 0} / ${chk.total || 0}</div><div class="detail">${chk.failed || 0} failed · ${sum.gap_count || 0} unverified gaps · tokenizer: ${esc(state.tokenizer || 'heuristic')}</div></div>`;
+
+    const byCat = sum.by_category || {};
+    $('catTable').innerHTML = `<thead><tr><th>Category</th><th class="num">Files</th><th class="num">Lines</th><th class="num">Tokens</th><th class="num">Token cut</th></tr></thead><tbody>` +
+      Object.entries(byCat).map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td class="num">${v.files}</td><td class="num">${fmt(v.lines_before)} → ${fmt(v.lines_after)}</td><td class="num">${fmt(v.tokens_before)} → ${fmt(v.tokens_after)}</td><td class="num">${pct(v.tokens_before, v.tokens_after)}</td></tr>`).join('') + '</tbody>';
+
+    const q = searchTerm.trim().toLowerCase();
+    const caps = (state.capabilities || []).filter(c => !q || (c.name + ' ' + c.path + ' ' + c.category).toLowerCase().includes(q));
+    $('capTable').innerHTML = `<thead><tr><th>Capability / File</th><th>State</th><th class="num">Lines</th><th class="num">Tokens</th><th class="num">Checks</th><th>Notes</th></tr></thead><tbody>` +
+      caps.map(c => {
+        const st = STATE_META[c.state] || STATE_META.dim;
+        const ta = c.tokens_after == null ? c.tokens_before : c.tokens_after;
+        const la = c.lines_after == null ? c.lines_before : c.lines_after;
+        return `<tr>
+          <td><strong>${esc(c.name)}</strong><div style="font-family:var(--mono);font-size:11px;color:var(--ink-3)">${esc(c.path)}</div></td>
+          <td><span class="tag" style="color:${st.color}">${st.label}${c.gap ? ' · gap' : ''}</span></td>
+          <td class="num">${fmt(c.lines_before)} → ${fmt(la)}</td>
+          <td class="num">${fmt(c.tokens_before)} → ${fmt(ta)}</td>
+          <td class="num">${c.checks?.passed || 0}/${c.checks?.total || 0}</td>
+          <td style="font-size:12px;color:var(--ink-2)">${esc((c.flags || []).join(' · ') || c.notes || '')}</td>
+        </tr>`;
+      }).join('') + '</tbody>';
+  }
+
+  function renderAll() {
+    buildGraph();
+    renderChrome();
+    renderScope();
+    renderProgress();
+    renderReport();
+  }
+
+  async function submitScope(mode) {
+    const decision = {
+      mode,
+      submitted_at: new Date().toISOString(),
+      capabilities: Object.entries(draftScope).map(([id, v]) => ({ id, in_scope: v.in_scope, carry: v.carry })),
+    };
+    if (LIVE) {
+      const res = await fetch(`/api/scope?token=${encodeURIComponent(LIVE.token)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(decision),
+      });
+      if (res.ok) {
+        state = await res.json();
+        renderAll();
+        toast(mode === 'audit_only' ? 'Audit mode saved.' : 'Scope submitted — starting shrink.');
+        switchView('sky');
+        return;
+      }
+    }
+    const blob = new Blob([JSON.stringify(decision, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'code-shrinker-scope.json'; a.click();
+    toast('Offline mode: downloaded code-shrinker-scope.json');
+  }
+
+  function switchView(v) {
+    activeView = v;
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+    document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
+    if (v === 'sky') drawSky();
+  }
+
+  // Event wiring
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+  $('searchBox').addEventListener('input', e => { searchTerm = e.target.value; renderReport(); drawSky(); });
+  $('btnDim').addEventListener('click', () => { mode2D = !mode2D; $('btnDim').classList.toggle('on', mode2D); drawSky(); });
+  $('btnStatic').addEventListener('click', () => { staticSky = !staticSky; $('btnStatic').classList.toggle('on', staticSky); });
+  $('btnReset').addEventListener('click', () => { yaw = 0.4; pitch = 0.28; zoom = 1; highlightState = null; selectedId = null; $('inspector').classList.remove('open'); renderChrome(); drawSky(); });
+  $('insClose').addEventListener('click', () => { $('inspector').classList.remove('open'); selectedId = null; });
+  $('legendBar').addEventListener('click', e => {
+    const b = e.target.closest('[data-leg]'); if (!b) return;
+    highlightState = highlightState === b.dataset.leg ? null : b.dataset.leg;
+    renderChrome(); drawSky();
+  });
+  $('scopeGroups').addEventListener('change', e => {
+    const id = e.target.dataset.chk; if (!id) return;
+    draftScope[id].in_scope = e.target.checked; renderScope();
+  });
+  $('scopeGroups').addEventListener('click', e => {
+    const b = e.target.closest('[data-carry]'); if (!b) return;
+    const id = b.dataset.carry; draftScope[id].carry = !draftScope[id].carry; renderScope();
+  });
+  $('preCore').addEventListener('click', () => {
+    for (const c of (state.capabilities || [])) draftScope[c.id] = { in_scope: true, carry: c.category !== 'source' };
+    renderScope();
+  });
+  $('preAll').addEventListener('click', () => {
+    for (const c of (state.capabilities || [])) draftScope[c.id] = { in_scope: true, carry: c.category === 'generated' };
+    renderScope();
+  });
+  $('preReset').addEventListener('click', () => { draftScope = {}; renderScope(); });
+  $('btnSubmitScope').addEventListener('click', () => submitScope('shrink'));
+  $('btnAuditOnly').addEventListener('click', () => submitScope('audit_only'));
+  $('btnDownloadJson').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${state.project || 'code-shrinker'}-report.json`; a.click();
+  });
+
+  // Canvas pointer interaction
+  const canvas = $('skyCanvas');
+  canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 3) drag.moved = true;
+    if (!mode2D) { yaw += dx * 0.006; pitch = Math.max(-1.2, Math.min(1.2, pitch + dy * 0.006)); }
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  window.addEventListener('pointerup', e => {
+    if (!drag) return;
+    const wasClick = !drag.moved;
+    drag = null;
+    if (!wasClick) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const hit = (canvas._proj || []).slice().reverse().find(({ n, p }) => Math.hypot(mx - p.sx, my - p.sy) <= Math.max(11, n.r * p.sc + 5));
+    showInspector(hit ? hit.n : null);
+  });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoom = Math.max(0.45, Math.min(2.6, zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+  }, { passive: false });
+
+  renderAll();
+  if (staticSky) $('btnStatic').classList.add('on');
+  tick();
+
+  if (LIVE) {
+    setInterval(async () => {
+      try {
+        const res = await fetch(`/api/state?token=${encodeURIComponent(LIVE.token)}`);
+        if (!res.ok) return;
+        const fresh = await res.json();
+        if (fresh.updated_at !== state.updated_at) {
+          state = fresh;
+          renderAll();
+        }
+      } catch (_) {}
+    }, 1500);
+  }
+})();
+</script>
+</body>
+</html>
