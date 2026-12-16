@@ -9,27 +9,30 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 STAGES = [
-    {"id": 1, "key": "map", "label": "Target & Map"},
-    {"id": 2, "key": "scope", "label": "Scope Gate"},
-    {"id": 3, "key": "freeze", "label": "Freeze Checks"},
-    {"id": 4, "key": "rewrite", "label": "Clean-Room Rewrite"},
-    {"id": 5, "key": "verify", "label": "Verify & Unify"},
-    {"id": 6, "key": "deliver", "label": "Deliver"},
+    {"id": 1, "key": "map", "label": "Target & Capabilities"},
+    {"id": 2, "key": "redesign", "label": "Redesign Pre-Pass"},
+    {"id": 3, "key": "scope", "label": "Scope Gate"},
+    {"id": 4, "key": "freeze", "label": "Freeze Checks"},
+    {"id": 5, "key": "rewrite", "label": "Rewrite & Unify"},
+    {"id": 6, "key": "deliver", "label": "Verify & Deliver"},
 ]
 
 VALID_STATES = {"out", "dim", "ready", "wrote", "pass", "fail", "kept"}
+VALID_ACTIONS = {"reduce", "redesign", "freeze", "remove"}
 
 LOCKFILE_NAMES = {
     "uv.lock",
@@ -90,18 +93,39 @@ def detect_tokenizer() -> str:
     """Return the active tokenizer backend name."""
     if shutil.which("nanolize"):
         return "nanolize"
-    try:
-        import tiktoken  # type: ignore # noqa: F401
+    if importlib.util.find_spec("tiktoken") is not None:
         return "tiktoken"
-    except Exception:
-        return "heuristic"
+    return "heuristic"
 
 
 def count_text_tokens(text: str, backend: str = "heuristic") -> int:
-    """Count tokens for text using tiktoken or deterministic code-aware fallback."""
+    """Count tokens for text using nanolize, tiktoken, or deterministic code-aware fallback."""
     if not text:
         return 0
-    if backend == "tiktoken":
+    if backend == "nanolize" and shutil.which("nanolize"):
+        tmp_path: str | None = None
+        try:
+            with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8", delete=False) as tf:
+                tf.write(text)
+                tmp_path = tf.name
+            out = subprocess.check_output(
+                ["nanolize", "count-tokens", tmp_path],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+            )
+            m = re.match(r"(\d+)\s+tokens", out.strip())
+            if m:
+                return int(m.group(1))
+        except Exception:
+            pass
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+    if backend in {"tiktoken", "nanolize"}:
         try:
             import tiktoken  # type: ignore
 
@@ -118,6 +142,63 @@ def count_text_tokens(text: str, backend: str = "heuristic") -> int:
             parts = re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z]|$)|\d+", tok)
             total += max(1, len(parts))
     return total
+
+
+def parse_pr_mr_ref(kind: str, spec: str) -> dict[str, str]:
+    """Parse a GitLab MR or GitHub PR number or full URL into iid, repo_arg, and host."""
+    raw = spec.strip()
+    if kind == "mr":
+        m = re.match(r"^https?://([^/]+)/(.+?)/-/merge_requests/(\d+)(?:/.*)?$", raw)
+        if m:
+            return {"host": m.group(1), "repo_arg": m.group(2), "iid": m.group(3)}
+        return {"host": "", "repo_arg": "", "iid": raw.lstrip("!")}
+    if kind == "pr":
+        m = re.match(r"^https?://([^/]+)/([^/]+/[^/]+)/pull/(\d+)(?:/.*)?$", raw)
+        if m:
+            return {"host": m.group(1), "repo_arg": m.group(2), "iid": m.group(3)}
+        return {"host": "", "repo_arg": "", "iid": raw.lstrip("#")}
+    return {"host": "", "repo_arg": "", "iid": raw}
+
+
+def _git_has_commit(repo: Path, rev: str) -> bool:
+    if not rev:
+        return False
+    return subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "-e", f"{rev}^{{commit}}"],
+        capture_output=True,
+    ).returncode == 0
+
+
+def _ensure_git_commits(repo: Path, *revs: str) -> bool:
+    missing = [r for r in revs if r and not _git_has_commit(repo, r)]
+    if not missing:
+        return True
+    proc = subprocess.run(
+        ["git", "-C", str(repo), "fetch", "--no-tags", "origin", *missing],
+        capture_output=True,
+        text=True,
+    )
+    return proc.returncode == 0 and all(_git_has_commit(repo, r) for r in missing)
+
+
+def _extract_hunk_lines(text: str, hunks: str) -> list[str]:
+    """Extract 1-indexed line ranges like '10-25,40-52' from text."""
+    lines = text.splitlines()
+    picked: list[str] = []
+    for part in hunks.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a_s, b_s = part.split("-", 1)
+            lo = max(1, int(a_s))
+            hi = min(len(lines), int(b_s))
+            picked.extend(lines[lo - 1 : hi])
+        else:
+            idx = int(part)
+            if 1 <= idx <= len(lines):
+                picked.append(lines[idx - 1])
+    return picked
 
 
 def count_file_tokens(path: Path, backend: str) -> int:
@@ -247,6 +328,32 @@ def group_key_for_path(rel_path: str) -> tuple[str, str]:
     return gid, seg
 
 
+def _entries_from_range(repo: Path, base_ref: str, head_ref: str, backend: str) -> list[dict[str, Any]]:
+    patch_text = _git(repo, "diff", f"{base_ref}..{head_ref}")
+    entries: list[dict[str, Any]] = []
+    for f in parse_unified_diff(patch_text):
+        rel = f["path"]
+        cat = classify_path(rel)
+        added_text = "\n".join(f["added"])
+        cur_text = _git_file_text(repo, head_ref, rel)
+        prev_text = _git_file_text(repo, base_ref, f["old_path"] or rel)
+        cur_tok = count_text_tokens(cur_text, backend)
+        prev_tok = count_text_tokens(prev_text, backend)
+        add_tok = count_text_tokens(added_text, backend)
+        entries.append({
+            "path": rel,
+            "category": cat,
+            "added_lines": len(f["added"]),
+            "deleted_lines": len(f["deleted"]),
+            "tokens_before": max(add_tok, max(0, cur_tok - prev_tok)),
+            "net_tokens": cur_tok - prev_tok,
+            "symbols": extract_symbols(added_text or cur_text, Path(rel).suffix.lower()),
+            "lines_sample": f["added"],
+            "renamed": f["renamed"],
+        })
+    return entries
+
+
 def _resolve_target_files(
     repo: Path,
     target_kind: str,
@@ -254,26 +361,86 @@ def _resolve_target_files(
     base_ref: str | None,
     head_ref: str | None,
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    """Resolve any target (range, working tree, PR/MR patch, or files/dirs) into normalized file entries."""
+    """Resolve any target (range, working tree, PR/MR patch or URL, or files/dirs) into normalized file entries."""
     meta = {"kind": target_kind, "spec": target_spec, "base": base_ref or "", "head": head_ref or ""}
     backend = detect_tokenizer()
-    tok_fallback = "tiktoken" if backend == "tiktoken" else "heuristic"
     entries: list[dict[str, Any]] = []
 
-    if target_kind in {"patch", "pr", "mr"}:
-        if target_kind == "patch":
-            patch_text = Path(target_spec).read_text(errors="ignore")
-        elif target_kind == "pr":
-            patch_text = subprocess.check_output(["gh", "pr", "diff", target_spec], cwd=str(repo), text=True)
+    if target_kind in {"pr", "mr"}:
+        ref = parse_pr_mr_ref(target_kind, target_spec)
+        repo_flags = ["-R", ref["repo_arg"]] if ref["repo_arg"] else []
+        resolved_base = base_ref or ""
+        resolved_head = head_ref or ""
+        if target_kind == "mr":
+            try:
+                view = json.loads(
+                    subprocess.check_output(
+                        ["glab", "mr", "view", ref["iid"], *repo_flags, "--output", "json"],
+                        cwd=str(repo),
+                        text=True,
+                        stderr=subprocess.PIPE,
+                    )
+                )
+                diff_refs = view.get("diff_refs") or {}
+                resolved_base = resolved_base or diff_refs.get("base_sha") or ""
+                resolved_head = resolved_head or diff_refs.get("head_sha") or view.get("sha") or ""
+                if view.get("title"):
+                    meta["title"] = str(view["title"])
+            except Exception:
+                pass
         else:
-            patch_text = subprocess.check_output(["glab", "mr", "diff", target_spec, "--raw"], cwd=str(repo), text=True)
+            try:
+                view = json.loads(
+                    subprocess.check_output(
+                        ["gh", "pr", "view", ref["iid"], *repo_flags, "--json", "baseRefOid,headRefOid,title"],
+                        cwd=str(repo),
+                        text=True,
+                        stderr=subprocess.PIPE,
+                    )
+                )
+                resolved_base = resolved_base or view.get("baseRefOid") or ""
+                resolved_head = resolved_head or view.get("headRefOid") or ""
+                if view.get("title"):
+                    meta["title"] = str(view["title"])
+            except Exception:
+                pass
+        meta["base"], meta["head"] = resolved_base, resolved_head
+        if resolved_base and resolved_head and _ensure_git_commits(repo, resolved_base, resolved_head):
+            return _entries_from_range(repo, resolved_base, resolved_head, backend), meta
+        # Fallback to CLI patch diff if commits are unavailable in local clone.
+        if target_kind == "pr":
+            patch_text = subprocess.check_output(["gh", "pr", "diff", ref["iid"], *repo_flags], cwd=str(repo), text=True)
+        else:
+            patch_text = subprocess.check_output(["glab", "mr", "diff", ref["iid"], *repo_flags, "--raw"], cwd=str(repo), text=True)
         for f in parse_unified_diff(patch_text):
             rel = f["path"]
             cat = classify_path(rel)
             added_text = "\n".join(f["added"])
             deleted_text = "\n".join(f["deleted"])
-            add_tok = count_text_tokens(added_text, tok_fallback)
-            del_tok = count_text_tokens(deleted_text, tok_fallback)
+            add_tok = count_text_tokens(added_text, backend)
+            del_tok = count_text_tokens(deleted_text, backend)
+            entries.append({
+                "path": rel,
+                "category": cat,
+                "added_lines": len(f["added"]),
+                "deleted_lines": len(f["deleted"]),
+                "tokens_before": add_tok,
+                "net_tokens": add_tok - del_tok,
+                "symbols": extract_symbols(added_text, Path(rel).suffix.lower()),
+                "lines_sample": f["added"],
+                "renamed": f["renamed"],
+            })
+        return entries, meta
+
+    if target_kind == "patch":
+        patch_text = Path(target_spec).read_text(errors="ignore")
+        for f in parse_unified_diff(patch_text):
+            rel = f["path"]
+            cat = classify_path(rel)
+            added_text = "\n".join(f["added"])
+            deleted_text = "\n".join(f["deleted"])
+            add_tok = count_text_tokens(added_text, backend)
+            del_tok = count_text_tokens(deleted_text, backend)
             entries.append({
                 "path": rel,
                 "category": cat,
@@ -297,28 +464,8 @@ def _resolve_target_files(
             base_ref = base_ref or f"{rng}^"
             head_ref = head_ref or rng
         meta["base"], meta["head"] = base_ref, head_ref
-        patch_text = _git(repo, "diff", f"{base_ref}..{head_ref}")
-        for f in parse_unified_diff(patch_text):
-            rel = f["path"]
-            cat = classify_path(rel)
-            added_text = "\n".join(f["added"])
-            cur_text = _git_file_text(repo, head_ref, rel)
-            prev_text = _git_file_text(repo, base_ref, f["old_path"] or rel)
-            cur_tok = count_text_tokens(cur_text, tok_fallback)
-            prev_tok = count_text_tokens(prev_text, tok_fallback)
-            add_tok = count_text_tokens(added_text, tok_fallback)
-            entries.append({
-                "path": rel,
-                "category": cat,
-                "added_lines": len(f["added"]),
-                "deleted_lines": len(f["deleted"]),
-                "tokens_before": max(add_tok, max(0, cur_tok - prev_tok)),
-                "net_tokens": cur_tok - prev_tok,
-                "symbols": extract_symbols(added_text or cur_text, Path(rel).suffix.lower()),
-                "lines_sample": f["added"],
-                "renamed": f["renamed"],
-            })
-        return entries, meta
+        _ensure_git_commits(repo, base_ref, head_ref)
+        return _entries_from_range(repo, base_ref, head_ref, backend), meta
 
     if target_kind == "working":
         patch_text = _git(repo, "diff", "HEAD")
@@ -329,8 +476,8 @@ def _resolve_target_files(
             rel = f["path"]
             cat = classify_path(rel)
             added_text = "\n".join(f["added"])
-            add_tok = count_text_tokens(added_text, tok_fallback)
-            del_tok = count_text_tokens("\n".join(f["deleted"]), tok_fallback)
+            add_tok = count_text_tokens(added_text, backend)
+            del_tok = count_text_tokens("\n".join(f["deleted"]), backend)
             entries.append({
                 "path": rel,
                 "category": cat,
@@ -429,6 +576,7 @@ def build_initial_state(
 
         cid = hashlib.sha1(rel.encode()).hexdigest()[:10]
         is_carry_default = cat in {"generated", "docs"}
+        action = "freeze" if is_carry_default else "reduce"
         state = "kept" if is_carry_default else "dim"
         flags: list[str] = []
         if dup_map.get(rel, 0) > 0:
@@ -436,7 +584,7 @@ def build_initial_state(
         if e["renamed"]:
             flags.append("renamed file")
         if cat == "generated":
-            flags.append("generated / lockfile (carried)")
+            flags.append("generated / lockfile (frozen)")
         elif cat == "test":
             flags.append("test suite (freeze candidate)")
 
@@ -444,9 +592,13 @@ def build_initial_state(
             "id": cid,
             "name": Path(rel).name,
             "path": rel,
+            "files": [rel],
+            "hunks": "",
+            "granularity": "file",
             "group": gid,
             "category": cat,
             "description": f"{cat.title()} file at {rel}",
+            "action": action,
             "state": state,
             "in_scope": True,
             "carry": is_carry_default,
@@ -461,6 +613,8 @@ def build_initial_state(
             "deleted_lines": e["deleted_lines"],
             "symbols": e["symbols"][:16],
             "depends_on": [],
+            "options": [],
+            "selected_option": "",
             "checks": {"passed": 0, "failed": 0, "total": 0},
             "flags": flags,
             "worker": "",
@@ -469,10 +623,21 @@ def build_initial_state(
         capabilities.append(cap)
         groups_map[gid]["children"].append(cid)
 
+    file_baseline = [
+        {
+            "path": e["path"],
+            "category": e["category"],
+            "tokens_before": e["tokens_before"],
+            "lines_before": e["added_lines"],
+            "deleted_lines": e["deleted_lines"],
+        }
+        for e in entries
+    ]
+
     run_id = hashlib.sha1(f"{project}:{target_kind}:{target_spec}:{time.time()}".encode()).hexdigest()[:8]
     now = _utc_now()
     state_doc: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "run_id": run_id,
         "project": project,
         "repo": str(repo),
@@ -480,18 +645,20 @@ def build_initial_state(
         "tokenizer": backend,
         "started_at": now,
         "updated_at": now,
-        "status": "awaiting_scope",
-        "stage": 2,
+        "status": "mapping",
+        "stage": 1,
         "stages": STAGES,
-        "sentence": f"Mapped {len(capabilities)} files across {len(groups_map)} groups. Review scope and choose what to shrink or carry.",
+        "sentence": f"Mapped {len(capabilities)} files across {len(groups_map)} groups. Decompose capabilities and run Redesign Pre-Pass before Scope Gate.",
+        "execution_mode": "cleanroom",
         "scope_submitted": False,
         "scope_decision": None,
+        "file_baseline": file_baseline,
+        "redesigns": [],
         "groups": list(groups_map.values()),
         "capabilities": capabilities,
         "passes": [],
         "activity": [
             {"at": now, "stage": 1, "kind": "info", "text": f"Scanned {target_kind} target ({target_spec}) using {backend} tokenizer."},
-            {"at": now, "stage": 2, "kind": "wait", "text": "Waiting for scope selection (keep, rewrite, or carry as original)."},
         ],
     }
     return recompute_summary(state_doc)
@@ -551,12 +718,27 @@ def recompute_summary(doc: dict[str, Any]) -> dict[str, Any]:
     def pct_cut(before: int, after: int) -> float:
         return round(100.0 * (before - after) / before, 1) if before > 0 else 0.0
 
+    action_counts: dict[str, int] = defaultdict(int)
+    for c in caps:
+        act = c.get("action") or ("remove" if not c.get("in_scope", True) else ("freeze" if c.get("carry") else "reduce"))
+        c["action"] = act
+        action_counts[act] += 1
+
+    redesigns = doc.get("redesigns", [])
+    selected_redesign_cut = sum(int(r.get("est_token_cut") or 0) for r in redesigns if r.get("selected"))
+    has_tests = any(c.get("category") == "test" for c in caps) or any(f.get("category") == "test" for f in doc.get("file_baseline", []))
+    fast_path_recommended = elig_lb <= 300 and not has_tests
+
     doc["summary"] = {
         "total_capabilities": len(caps),
         "selected_capabilities": sum(1 for c in caps if c.get("in_scope", True)),
         "carried_capabilities": sum(1 for c in caps if c.get("in_scope", True) and c.get("carry")),
+        "action_counts": dict(action_counts),
         "state_counts": dict(state_counts),
         "gap_count": gap_count,
+        "redesign_count": len(redesigns),
+        "selected_redesign_cut": selected_redesign_cut,
+        "fast_path_recommended": fast_path_recommended,
         "checks": {"passed": checks_passed, "failed": checks_failed, "total": checks_total},
         "eligible_source": {
             "tokens_before": elig_tb,
@@ -652,6 +834,294 @@ def cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_json_arg(spec: str) -> Any:
+    p = Path(spec)
+    if p.is_file():
+        return json.loads(p.read_text(encoding="utf-8"))
+    return json.loads(spec)
+
+
+def cmd_set_capabilities(args: argparse.Namespace) -> int:
+    """Replace file-level seed with semantic functional capabilities (optionally auto-counting hunks)."""
+    path = Path(args.state).resolve()
+    doc = _load(path)
+    payload = _load_json_arg(args.spec)
+    raw_caps = payload.get("capabilities", payload) if isinstance(payload, dict) else payload
+    raw_groups = payload.get("groups") if isinstance(payload, dict) else None
+    repo = Path(doc.get("repo", "."))
+    backend = doc.get("tokenizer") or detect_tokenizer()
+    head_ref = (doc.get("target") or {}).get("head") or ""
+
+    groups_map: dict[str, dict[str, Any]] = {}
+    if raw_groups:
+        for g in raw_groups:
+            groups_map[g["id"]] = {"id": g["id"], "label": g.get("label", g["id"]), "children": []}
+
+    new_caps: list[dict[str, Any]] = []
+    for item in raw_caps:
+        rel = item.get("path") or (item.get("files") or [""])[0]
+        hunks = str(item.get("hunks") or "")
+        name = item["name"]
+        cid = item.get("id") or hashlib.sha1(f"{name}:{rel}:{hunks}".encode()).hexdigest()[:10]
+        gid = item.get("group") or "core"
+        glabel = item.get("group_label") or gid.replace("-", " ").title()
+        if gid not in groups_map:
+            groups_map[gid] = {"id": gid, "label": glabel, "children": []}
+
+        tb = item.get("tokens_before")
+        lb = item.get("lines_before")
+        if (tb is None or lb is None) and rel:
+            src_text = _git_file_text(repo, head_ref, rel) if head_ref else ""
+            if not src_text and (repo / rel).is_file():
+                src_text = (repo / rel).read_text(errors="ignore")
+            picked = _extract_hunk_lines(src_text, hunks) if hunks else src_text.splitlines()
+            if lb is None:
+                lb = len(picked)
+            if tb is None:
+                tb = count_text_tokens("\n".join(picked), backend)
+
+        action = item.get("action") or ("freeze" if item.get("carry") else ("remove" if item.get("in_scope") is False else "reduce"))
+        if action not in VALID_ACTIONS:
+            print(f"Invalid capability action: {action}", file=sys.stderr)
+            return 2
+        in_scope = action != "remove"
+        carry = action == "freeze"
+        st = "out" if action == "remove" else ("kept" if action == "freeze" else "dim")
+        cap = {
+            "id": cid,
+            "name": name,
+            "path": rel,
+            "files": item.get("files") or ([rel] if rel else []),
+            "hunks": hunks,
+            "granularity": item.get("granularity") or ("capability" if hunks or item.get("files") else "capability"),
+            "group": gid,
+            "category": item.get("category") or (classify_path(rel) if rel else "source"),
+            "description": item.get("description") or name,
+            "action": action,
+            "state": st,
+            "in_scope": in_scope,
+            "carry": carry,
+            "carry_reason": item.get("carry_reason") or "",
+            "gap": bool(item.get("gap", False)),
+            "locked": bool(item.get("locked", False)),
+            "lock_reason": item.get("lock_reason") or "",
+            "tokens_before": int(tb or 0),
+            "tokens_after": 0 if not in_scope else (int(tb or 0) if carry else None),
+            "lines_before": int(lb or 0),
+            "lines_after": 0 if not in_scope else (int(lb or 0) if carry else None),
+            "deleted_lines": int(item.get("deleted_lines") or 0),
+            "symbols": list(item.get("symbols") or [])[:16],
+            "depends_on": list(item.get("depends_on") or []),
+            "options": list(item.get("options") or []),
+            "selected_option": str(item.get("selected_option") or ""),
+            "checks": item.get("checks") or {"passed": 0, "failed": 0, "total": 0},
+            "flags": list(item.get("flags") or []),
+            "worker": "",
+            "notes": str(item.get("notes") or ""),
+        }
+        new_caps.append(cap)
+        groups_map[gid]["children"].append(cid)
+
+    doc["groups"] = [g for g in groups_map.values() if g["children"]]
+    doc["capabilities"] = new_caps
+    doc["stage"] = max(doc.get("stage", 1), 2)
+    doc["status"] = "redesign_prepass"
+    doc["sentence"] = f"Decomposed target into {len(new_caps)} functional capabilities across {len(doc['groups'])} groups. Running Redesign Pre-Pass."
+    doc.setdefault("activity", []).append({
+        "at": _utc_now(),
+        "stage": 1,
+        "kind": "ok",
+        "text": f"Mapped {len(new_caps)} functional capabilities across {len(doc['groups'])} groups.",
+    })
+    _save(path, doc)
+    print(json.dumps({"capabilities": len(new_caps), "groups": len(doc["groups"]), "summary": doc["summary"]}, indent=2))
+    return 0
+
+
+def cmd_set_redesigns(args: argparse.Namespace) -> int:
+    """Record Redesign Pre-Pass proposals and advance run state to Stage 3 (Scope Gate)."""
+    path = Path(args.state).resolve()
+    doc = _load(path)
+    payload = _load_json_arg(args.spec)
+    raw_items = payload.get("redesigns", payload) if isinstance(payload, dict) else payload
+    proposals: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_items, 1):
+        kind = item.get("kind", "parity")
+        rec = bool(item.get("recommended", kind == "parity"))
+        proposals.append({
+            "id": item.get("id") or f"redesign-{idx}",
+            "title": item["title"],
+            "kind": kind if kind in {"parity", "tradeoff"} else "parity",
+            "capabilities": list(item.get("capabilities") or []),
+            "est_token_cut": int(item.get("est_token_cut") or 0),
+            "est_line_cut": int(item.get("est_line_cut") or 0),
+            "approach": str(item.get("approach") or ""),
+            "tradeoff": str(item.get("tradeoff") or "None (100% behavior & coverage parity)"),
+            "coverage_impact": str(item.get("coverage_impact") or "Preserves all checks"),
+            "recommended": rec,
+            "selected": bool(item.get("selected", rec and kind == "parity")),
+        })
+    doc["redesigns"] = proposals
+    doc["stage"] = 3
+    doc["status"] = "awaiting_scope"
+    parity_n = sum(1 for p in proposals if p["kind"] == "parity")
+    trade_n = sum(1 for p in proposals if p["kind"] == "tradeoff")
+    doc["sentence"] = (
+        f"Redesign Pre-Pass proposed {parity_n} parity + {trade_n} tradeoff redesigns. "
+        "Choose what functionality to reduce, redesign, freeze, or remove."
+    )
+    doc.setdefault("activity", []).append({
+        "at": _utc_now(),
+        "stage": 2,
+        "kind": "ok",
+        "text": f"Redesign Pre-Pass generated {len(proposals)} proposals ({parity_n} parity, {trade_n} tradeoff).",
+    })
+    doc.setdefault("activity", []).append({
+        "at": _utc_now(),
+        "stage": 3,
+        "kind": "wait",
+        "text": "Waiting for capability-level scope & redesign decisions.",
+    })
+    _save(path, doc)
+    print(json.dumps({"redesigns": len(proposals), "stage": doc["stage"], "summary": doc["summary"]}, indent=2))
+    return 0
+
+
+def cmd_remeasure(args: argparse.Namespace) -> int:
+    """Re-measure a clean-room or target worktree consistently with init and record a pass."""
+    path = Path(args.state).resolve()
+    doc = _load(path)
+    worktree = Path(args.worktree).resolve()
+    backend = doc.get("tokenizer") or detect_tokenizer()
+    target = doc.get("target") or {}
+    kind = target.get("kind", "working")
+    base_ref = target.get("base") or "HEAD"
+
+    file_after: dict[str, dict[str, int]] = {}
+    if kind in {"range", "mr", "pr"} and base_ref:
+        patch_text = _git(worktree, "diff", base_ref)
+        for f in parse_unified_diff(patch_text):
+            rel = f["path"]
+            added_text = "\n".join(f["added"])
+            cur_file = worktree / rel
+            cur_text = cur_file.read_text(errors="ignore") if cur_file.is_file() else ""
+            prev_text = _git_file_text(worktree, base_ref, f["old_path"] or rel)
+            add_tok = count_text_tokens(added_text, backend)
+            net_tok = count_text_tokens(cur_text, backend) - count_text_tokens(prev_text, backend)
+            file_after[rel] = {"tokens": max(add_tok, max(0, net_tok)), "lines": len(f["added"])}
+        # Include untracked new files inside worktree
+        for rel in _git(worktree, "ls-files", "--others", "--exclude-standard").splitlines():
+            if not rel or rel in file_after:
+                continue
+            full = worktree / rel
+            if full.is_file() and full.suffix.lower() not in BINARY_EXTS:
+                file_after[rel] = {
+                    "tokens": count_file_tokens(full, backend),
+                    "lines": len(full.read_text(errors="ignore").splitlines()),
+                }
+    else:
+        tracked = {c.get("path") for c in doc.get("capabilities", []) if c.get("path")}
+        tracked |= {f.get("path") for f in doc.get("file_baseline", []) if f.get("path")}
+        for rel in sorted(tracked):
+            full = worktree / rel
+            if full.is_file() and full.suffix.lower() not in BINARY_EXTS:
+                file_after[rel] = {
+                    "tokens": count_file_tokens(full, backend),
+                    "lines": len(full.read_text(errors="ignore").splitlines()),
+                }
+            else:
+                file_after[rel] = {"tokens": 0, "lines": 0}
+
+    cap_override: dict[str, dict[str, int]] = {}
+    if args.cap_metrics:
+        raw_ov = _load_json_arg(args.cap_metrics)
+        if isinstance(raw_ov, dict):
+            cap_override = raw_ov
+
+    # Group capabilities by file path so sub-file capabilities can roll up proportionally if no override given.
+    caps_by_path: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for c in doc.get("capabilities", []):
+        if c.get("path"):
+            caps_by_path[c["path"]].append(c)
+
+    for rel, clist in caps_by_path.items():
+        measured = file_after.get(rel, {"tokens": 0, "lines": 0})
+        if len(clist) == 1:
+            c = clist[0]
+            if c["id"] in cap_override:
+                c["tokens_after"] = int(cap_override[c["id"]].get("tokens", measured["tokens"]))
+                c["lines_after"] = int(cap_override[c["id"]].get("lines", measured["lines"]))
+            elif c.get("in_scope", True) and not c.get("carry"):
+                c["tokens_after"] = measured["tokens"]
+                c["lines_after"] = measured["lines"]
+        else:
+            # Distribute measured file total across surviving sub-file capabilities proportionally unless overridden.
+            active = [c for c in clist if c.get("in_scope", True)]
+            fixed_tok = sum(int(c.get("tokens_before") or 0) for c in active if c.get("carry"))
+            fixed_ln = sum(int(c.get("lines_before") or 0) for c in active if c.get("carry"))
+            rem_tok = max(0, measured["tokens"] - fixed_tok)
+            rem_ln = max(0, measured["lines"] - fixed_ln)
+            flex = [c for c in active if not c.get("carry") and c["id"] not in cap_override]
+            flex_tb = sum(int(c.get("tokens_before") or 0) for c in flex)
+            flex_lb = sum(int(c.get("lines_before") or 0) for c in flex)
+
+            def _allocate(total: int, weights: list[float]) -> list[int]:
+                if not weights:
+                    return []
+                raw = [total * w for w in weights]
+                base = [int(x) for x in raw]
+                leftover = total - sum(base)
+                order = sorted(range(len(raw)), key=lambda i: (raw[i] - base[i]), reverse=True)
+                for i in order[:max(0, leftover)]:
+                    base[i] += 1
+                return base
+
+            tok_weights = [(int(c.get("tokens_before") or 0) / flex_tb) if flex_tb > 0 else (1.0 / len(flex)) for c in flex]
+            ln_weights = [(int(c.get("lines_before") or 0) / flex_lb) if flex_lb > 0 else (1.0 / len(flex)) for c in flex]
+            alloc_tok = dict(zip([c["id"] for c in flex], _allocate(rem_tok, tok_weights)))
+            alloc_ln = dict(zip([c["id"] for c in flex], _allocate(rem_ln, ln_weights)))
+
+            for c in clist:
+                if c["id"] in cap_override:
+                    c["tokens_after"] = int(cap_override[c["id"]].get("tokens", c.get("tokens_before") or 0))
+                    c["lines_after"] = int(cap_override[c["id"]].get("lines", c.get("lines_before") or 0))
+                elif not c.get("in_scope", True):
+                    c["tokens_after"] = 0
+                    c["lines_after"] = 0
+                elif c.get("carry"):
+                    c["tokens_after"] = c.get("tokens_before", 0)
+                    c["lines_after"] = c.get("lines_before", 0)
+                else:
+                    c["tokens_after"] = alloc_tok.get(c["id"], 0)
+                    c["lines_after"] = alloc_ln.get(c["id"], 0)
+
+    if args.cap_state:
+        for c in doc.get("capabilities", []):
+            if c.get("in_scope", True) and not c.get("carry"):
+                c["state"] = args.cap_state
+
+    recompute_summary(doc)
+    el = doc["summary"]["eligible_source"]
+    if args.pass_label:
+        doc.setdefault("passes", []).append({
+            "label": args.pass_label,
+            "tokens": el["tokens_after"],
+            "lines": el["lines_after"],
+            "cut_pct": el["token_cut_pct"],
+            "tests": args.tests or f"{doc['summary']['checks']['passed']}/{doc['summary']['checks']['total']}",
+            "at": _utc_now(),
+        })
+        doc.setdefault("activity", []).append({
+            "at": _utc_now(),
+            "stage": doc.get("stage", 5),
+            "kind": "ok",
+            "text": f"Remeasured {args.pass_label}: {el['tokens_after']} eligible tokens ({el['token_cut_pct']}% cut), {el['lines_after']} lines.",
+        })
+    _save(path, doc)
+    print(json.dumps({"files": file_after, "summary": doc["summary"]}, indent=2))
+    return 0
+
+
 def cmd_count(args: argparse.Namespace) -> int:
     backend = detect_tokenizer()
     results = []
@@ -677,15 +1147,34 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Analyze targets and manage code-shrinker run state.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_init = sub.add_parser("init", help="Analyze a target and write initial state JSON.")
+    p_init = sub.add_parser("init", help="Analyze a target (range, working, paths, patch, PR/MR id or URL) and write state JSON.")
     p_init.add_argument("--state", required=True, help="Output path for state JSON.")
     p_init.add_argument("--repo", default=".", help="Repository root.")
     p_init.add_argument("--project", default="", help="Display name for the project.")
     p_init.add_argument("--kind", choices=["range", "working", "paths", "patch", "pr", "mr"], required=True)
-    p_init.add_argument("--target", required=True, help="Git range, comma-separated paths, patch file, or PR/MR id.")
+    p_init.add_argument("--target", required=True, help="Git range, comma-separated paths, patch file, or PR/MR id or URL.")
     p_init.add_argument("--base", default=None)
     p_init.add_argument("--head", default=None)
     p_init.set_defaults(func=cmd_init)
+
+    p_caps = sub.add_parser("set-capabilities", help="Replace file seed with functional capabilities (JSON file or inline JSON).")
+    p_caps.add_argument("--state", required=True)
+    p_caps.add_argument("--spec", required=True, help="Path to JSON file or inline JSON array/object of capabilities.")
+    p_caps.set_defaults(func=cmd_set_capabilities)
+
+    p_red = sub.add_parser("set-redesigns", help="Record Redesign Pre-Pass proposals and advance to Scope Gate.")
+    p_red.add_argument("--state", required=True)
+    p_red.add_argument("--spec", required=True, help="Path to JSON file or inline JSON array/object of redesign proposals.")
+    p_red.set_defaults(func=cmd_set_redesigns)
+
+    p_rem = sub.add_parser("remeasure", help="Re-measure worktree tokens/lines consistently with init and record a pass.")
+    p_rem.add_argument("--state", required=True)
+    p_rem.add_argument("--worktree", required=True, help="Path to clean-room or target worktree.")
+    p_rem.add_argument("--pass-label", default="", help="Pass label to append (e.g. 'Pass 1 (Clean-Room)').")
+    p_rem.add_argument("--tests", default="", help="Test summary string (e.g. '91/91').")
+    p_rem.add_argument("--cap-state", choices=sorted(VALID_STATES), help="Optional state to set on active capabilities.")
+    p_rem.add_argument("--cap-metrics", default="", help="Optional JSON mapping cap_id -> {tokens, lines}.")
+    p_rem.set_defaults(func=cmd_remeasure)
 
     p_upd = sub.add_parser("update", help="Update stage, status, capability states, or activity log.")
     p_upd.add_argument("--state", required=True)

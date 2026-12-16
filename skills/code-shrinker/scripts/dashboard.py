@@ -46,26 +46,34 @@ def render_html(state_doc: dict[str, Any], live_token: str | None = None) -> str
 
 
 def apply_scope_decision(state_path: Path, decision: dict[str, Any]) -> dict[str, Any]:
-    """Persist user scope/carry selections into state.json and advance the run stage."""
+    """Persist capability actions (reduce/redesign/freeze/remove), redesign approvals, and execution mode."""
     doc = json.loads(state_path.read_text(encoding="utf-8"))
     by_id = {c["id"]: c for c in doc.get("capabilities", [])}
-    mode = decision.get("mode", "shrink")
+    mode = decision.get("mode", "cleanroom")
+    if mode == "shrink":
+        mode = "cleanroom"
 
     for item in decision.get("capabilities", []):
         cap = by_id.get(item.get("id"))
         if not cap:
             continue
-        in_scope = bool(item.get("in_scope", True))
-        carry = bool(item.get("carry", False))
-        cap["in_scope"] = in_scope
-        cap["carry"] = carry
-        if not in_scope:
+        action = item.get("action")
+        if action not in shrink_state.VALID_ACTIONS:
+            in_scope = bool(item.get("in_scope", True))
+            carry = bool(item.get("carry", False))
+            action = "remove" if not in_scope else ("freeze" if carry else "reduce")
+        cap["action"] = action
+        cap["in_scope"] = action != "remove"
+        cap["carry"] = action == "freeze"
+        if "selected_option" in item:
+            cap["selected_option"] = str(item.get("selected_option") or "")
+        if action == "remove":
             cap["state"] = "out"
             cap["tokens_after"] = 0
             cap["lines_after"] = 0
-        elif carry:
+        elif action == "freeze":
             cap["state"] = "kept"
-            cap["carry_reason"] = cap.get("carry_reason") or "selected by owner"
+            cap["carry_reason"] = cap.get("carry_reason") or "frozen by owner"
             cap["tokens_after"] = cap.get("tokens_before", 0)
             cap["lines_after"] = cap.get("lines_before", 0)
         else:
@@ -73,21 +81,36 @@ def apply_scope_decision(state_path: Path, decision: dict[str, Any]) -> dict[str
             cap["tokens_after"] = None
             cap["lines_after"] = None
 
+    if "selected_redesigns" in decision:
+        approved = set(decision.get("selected_redesigns") or [])
+        for r in doc.get("redesigns", []):
+            r["selected"] = r.get("id") in approved
+
+    doc["execution_mode"] = mode
     doc["scope_submitted"] = True
     doc["scope_decision"] = decision
+    approved_n = sum(1 for r in doc.get("redesigns", []) if r.get("selected"))
     if mode == "audit_only":
         doc["status"] = "audit_only"
         doc["stage"] = 6
-        doc["sentence"] = "Audit complete. Scope saved without rewriting code."
+        doc["sentence"] = "Audit complete. Capability scope & redesign selections saved without rewriting code."
+    elif mode == "direct":
+        doc["status"] = "running"
+        doc["stage"] = 4
+        doc["sentence"] = f"Scope locked (direct refactor, {approved_n} redesigns approved). Freezing checks for surviving capabilities."
     else:
         doc["status"] = "running"
-        doc["stage"] = 3
-        doc["sentence"] = "Scope locked. Freezing behavioral checks before clean-room rewrite."
+        doc["stage"] = 4
+        doc["sentence"] = f"Scope locked (clean-room, {approved_n} redesigns approved). Freezing checks for surviving capabilities."
+    counts = {a: sum(1 for c in doc.get("capabilities", []) if c.get("action") == a) for a in ("reduce", "redesign", "freeze", "remove")}
     doc.setdefault("activity", []).append({
         "at": shrink_state._utc_now(),
         "stage": doc["stage"],
         "kind": "ok",
-        "text": f"Owner submitted scope ({mode}).",
+        "text": (
+            f"Scope submitted ({mode}): {counts['reduce']} reduce, {counts['redesign']} redesign, "
+            f"{counts['freeze']} freeze, {counts['remove']} remove; {approved_n} redesign proposals approved."
+        ),
     })
     shrink_state._save(state_path, doc)
     return doc

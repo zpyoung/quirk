@@ -1,86 +1,63 @@
 ---
 name: code-shrinker
-description: Use when asked to shrink, minimize, or nanolize a PR, MR, branch, commit range, working-tree diff, directory, or file without losing functionality or test coverage — e.g. "shrink this PR", "cut 50% of this MR", "run code-shrinker on src/foo", "minimize this changeset", or "how much code can we cut here". Maps capabilities, audits dead code and duplication, serves an interactive star-sky scope/progress dashboard borrowed from nanolize, optionally runs a firewalled clean-room rewrite against frozen tests in an isolated worktree, and exports a standalone offline HTML report. Not for lightweight prose/doc cleanup or one-function refactors (use simplifying-safely), finding bugs in a PR (use full-code-review), or explaining a diff (use explaining-code).
+description: Use when asked to shrink, minimize, or reduce code size on a PR, MR, branch diff, uncommitted change set, patch, file, or directory while preserving functionality and test coverage — decomposes targets into functional capabilities, runs a Redesign Pre-Pass before freezing tests, provides a nanolize-inspired Star Sky & capability Scope Gate (Reduce/Redesign/Freeze/Remove), runs clean-room or direct refactors, and exports an offline HTML report. Not for qualitative simplification (simplifying-safely), code review (full-code-review), or walkthroughs (explaining-code).
 ---
 
 # Code Shrinker
 
-## Overview
+Shrink any PR, MR, commit range, working-tree change set, patch, file, or directory without silently losing functionality or test coverage. Decomposes the target into **functional capabilities** (not just files), runs a **Redesign Pre-Pass** before locking tests, and renders a live `nanolize`-inspired Star Sky dashboard and offline HTML report.
 
-Measure, visualize, and execute behavior-preserving code reduction on any **PR/MR, branch, commit range, working-tree diff, directory, or file**. Borrows NVlabs `nanolize`'s core disciplines—separate source-token accounting, capability-graph scope gating, firewalled clean-room synthesis against frozen checks, and a dark star-sky 3D/2D visualization—adapted for incremental changesets as well as whole modules.
-
-**Core principle:** Separate **scope pruning** (dropping unneeded capabilities), **carrying** (lockfiles, generated artifacts, immutable glue), and **rewriting** (clean-room synthesis + architectural unification). Never claim a cut without re-running frozen correctness checks.
-
-**REQUIRED SUB-SKILL:** Use quirk:verification-before-completion before reporting any shrink pass as green. Follow the code correctness gate (`G1`–`G3`) from `quirk:simplifying-safely`.
+**Core discipline:** Never read `scripts/shrink_state.py` or `scripts/dashboard.py` source during a run—use `--help` or the CLI cheat sheet in [references/workflow.md](references/workflow.md). Never freeze tests for a redundant requirement before the user chooses capability actions and redesigns at the Scope Gate.
 
 ## When to Use
 
-- Asked to shrink, minimize, condense, or "nanolize" a PR, MR, branch, commit range, working-tree diff, file, or directory.
-- Asked "how much code can we cut from this PR/MR without losing behavior or test coverage?"
-- Auditing a bloated or AI-drafted changeset for dead code, duplicated harnesses, reimplemented dependencies, or premature layers before merge.
+- Asked to shrink, minimize, trim, or reduce lines/tokens in a PR, MR, branch diff, working tree, file, or directory.
+- Running a `nanolize`-style clean-room rewrite or architectural redesign on a change set with frozen behavior checks.
+- Auditing where token bloat lives across functional capabilities before merging a large PR/MR.
 
 **Not for:**
-- Quick one-function cleanup, doc/spec tightening, or conversational brevity (`quirk:simplifying-safely`).
-- Multi-lens bug/security code review (`quirk:full-code-review`).
-- Walkthrough/explainer pages for reviewers (`quirk:explaining-code`).
+- Qualitative simplification or document/spec cleanup without a shrink pass (`quirk:simplifying-safely`).
+- Multi-lens code review (`quirk:full-code-review`) or reviewer walkthroughs (`quirk:explaining-code`).
+
+## Targets
+
+Pass any target to `scripts/shrink_state.py init`:
+
+| Kind | `--kind` | `--target` example |
+|---|---|---|
+| GitLab MR (ID or URL) | `mr` | `38461` or `https://gitlab.../merge_requests/38461` |
+| GitHub PR (number or URL) | `pr` | `42` or `https://github.com/org/repo/pull/42` |
+| Branch / commit range | `range` | `origin/main..HEAD` |
+| Uncommitted working tree | `working` | `HEAD` |
+| Explicit file(s) / dir(s) | `paths` | `src/pricing,src/modal.tsx` |
+| Patch file | `patch` | `/tmp/change.patch` |
+
+`mr` and `pr` parse full URLs and auto-fetch missing `base`/`head` commits into `--repo`.
 
 ## Six-Stage Workflow
 
-`SKILL_DIR` is the directory holding this `SKILL.md`. All bundled scripts are pure Python 3.9+ stdlib.
+Full protocol, CLI cheat sheet, and Author firewall prompt live in [references/workflow.md](references/workflow.md). State schema and local API live in [references/state-schema.md](references/state-schema.md).
 
-| Stage | Goal | Script / Mechanism |
-|---|---|---|
-| **01 Target & Map** | Resolve target (`pr`, `mr`, `range`, `working`, `patch`, `paths`), classify files (`source`, `config`, `test`, `generated`, `docs`), count tokens (`nanolize count-tokens` if installed, else `tiktoken`/heuristic), detect duplicate blocks & dead exports, check existing repo dependencies | `python3 "$SKILL_DIR/scripts/shrink_state.py" init …` |
-| **02 Scope Gate** | Open the live `127.0.0.1` star-sky dashboard so the user picks what to **shrink**, **carry as original (`◆ Keep`)**, or **drop**—or stops at an audit report | `python3 "$SKILL_DIR/scripts/dashboard.py" serve --state … --wait-scope` |
-| **03 Freeze Checks** | Run baseline tests on the target, freeze public behavioral tests on a separate ref/copy, and spot-check coverage via capability knock-out | Verifier (host session) |
-| **04 Clean-Room Rewrite** | In an **isolated git worktree** at the clean base commit, dispatch a **fresh Author subagent** with *only* a leak-free behavioral spec + public signatures (never the original diff or test source) | Fresh subagent + `shrink_state.py update` |
-| **05 Verify & Unify** | Copy frozen tests into the worktree untouched and run them. Repair via assertion summaries only. Then run a deliberate **Pass 2 architectural unification** (shared hooks/helpers, collapsing file fragmentation) and re-run formatter, linter, typecheck, and all frozen tests | Verifier + `shrink_state.py update --add-pass …` |
-| **06 Deliver** | Export the standalone offline HTML report with before/after source tokens, line deltas, and check results; never modify the user's branch until they choose to apply the worktree diff | `python3 "$SKILL_DIR/scripts/dashboard.py" export --state … --out …` |
+1. **Target & Capability Map (`init` → `set-capabilities`):** Scan the target with `shrink_state.py init` (auto-uses `nanolize count-tokens` when installed). Audit existing repo dependencies, endpoints, and dead code. Decompose multi-concern files into **functional capabilities** (by behavior/feature, not raw filenames) via `shrink_state.py set-capabilities`.
+2. **Redesign Pre-Pass (`set-redesigns`):** Before freezing any tests, deliberately think through architectural redesigns that cut tokens while keeping behavior and coverage:
+   - **Parity redesigns** (100% behavior + coverage preserved: unified hooks/helpers, reusing already-installed libs/routes, collapsing duplicated harnesses).
+   - **Tradeoff redesigns** (bigger cuts that shift where validation runs, share lockfiles, or drop dead/duplicate layers).
+   Record proposals with `shrink_state.py set-redesigns`.
+3. **Interactive Capability Scope Gate (`dashboard.py serve --wait-scope`):** Launch the live `127.0.0.1` Star Sky dashboard. The user chooses per capability—**Reduce**, **Redesign** (picking among proposed options), **Freeze** (keep byte-for-byte), or **Remove** (drop functionality)—approves/skips Redesign Pre-Pass proposals, and chooses **Clean-Room Shrink**, **Direct Refactor** (recommended fast-path for <300 source lines with 0 tests), or **Stop at Audit**.
+4. **Freeze Checks & Knock-Out Verification:** Freeze behavioral checks **only for surviving capabilities** (`reduce`, `redesign`, `freeze`) and adapt oracle assertions to approved tradeoff redesigns—never freeze a `remove`d capability. Run a quick knock-out spot check on at least one capability to confirm tests catch breakage.
+5. **Rewrite, Unify & Remeasure (`remeasure`):**
+   - *Clean-Room Shrink:* Run a firewalled fresh-context Pass 1 Author implementing surviving capabilities + approved redesigns, then run Pass 2 deliberate unification.
+   - *Direct Refactor:* Apply approved redesigns and targeted unification directly in an isolated worktree.
+   Measure every pass consistently via `shrink_state.py remeasure --worktree <dir> --pass-label "..."` (never write ad-hoc diff token scripts).
+6. **Verify & Deliver (`dashboard.py export`):** Re-run the full frozen check suite + repo formatter/linter after the final edit. Export a zero-network single-file HTML report to `.quirk/html/code-shrinker-<slug>.html` and present the measured token/line cut and patch path.
 
-Detailed execution rules, firewall protocol, and calibration notes: [references/workflow.md](references/workflow.md).  
-Run-state JSON schema for custom tooling: [references/state-schema.md](references/state-schema.md).
+## Visualization (`nanolize`-inspired)
 
-## Quick Command Reference
+- **Star Sky:** 3D/2D starfield of **capabilities** (sized by tokens, colored by state, toggleable between `By Capability` and `By File`), clickable legend filters, search, and star Inspector cards showing action, location/hunks, linked redesigns, and checks.
+- **Scope Gate:** Redesign Pre-Pass approval cards + capability-level 4-way selector (`Reduce | Redesign | Freeze | Remove`), live 4-segment token meter, and execution-mode buttons (`Clean-Room Shrink`, `Direct Refactor`, `Stop at Audit`).
+- **Progress & Report:** 6-stage rail, Pass 1 vs. Pass 2 cards, approved redesign decisions, eligible-source vs. all-files totals, and JSON export.
 
-```bash
-# 1. Analyze target and initialize state (choose --kind: range | working | paths | patch | pr | mr)
-python3 "$SKILL_DIR/scripts/shrink_state.py" init \
-  --state /tmp/code-shrinker/state.json \
-  --repo . \
-  --kind range \
-  --target main..HEAD
+## Integration
 
-# 2. Launch live 127.0.0.1 star-sky dashboard and wait for scope submission
-python3 "$SKILL_DIR/scripts/dashboard.py" serve \
-  --state /tmp/code-shrinker/state.json \
-  --wait-scope
-
-# 3. Record capability transitions, pass metrics, and activity during execution
-python3 "$SKILL_DIR/scripts/shrink_state.py" update \
-  --state /tmp/code-shrinker/state.json \
-  --stage 5 --cap src/pricing.tsx --cap-state pass \
-  --tokens-after 2961 --lines-after 360 \
-  --checks-passed 76 --checks-total 76 \
-  --log "Pass 2 unified hook verified: 76/76 frozen checks pass"
-
-# 4. Export standalone offline HTML report (zero external network requests)
-python3 "$SKILL_DIR/scripts/dashboard.py" export \
-  --state /tmp/code-shrinker/state.json \
-  --out .quirk/html/code-shrinker-report.html
-```
-
-## Visualization (Borrowed from Nanolize)
-
-The bundled dashboard (`assets/dashboard.html`) runs both live on `127.0.0.1` and as a zero-network offline HTML report:
-
-- **Star Sky (3D / 2D canvas):** Each capability/file is a star sized by token count and colored by state (`dim` to shrink, `ready` frozen, `wrote` rewritten, `pass` verified, `fail` failed, `kept` carried blue, `out` dropped dust, yellow halo for unverified `gap`). Drag to rotate, scroll to zoom, toggle `3D | 2D`, click legend counts to isolate states, or click any star for its Inspector Card.
-- **Scope Gate:** Grouped file tree with tick boxes, `◆ Keep` (carry byte-for-byte) toggles, presets, live token meter, and `Submit & Start` / `Stop at Audit`.
-- **Progress & Report:** 6-stage track, Pass 1 vs. Pass 2 cards, activity log, category breakdown (`source`, `config`, `test`, `generated`, `docs`), sortable capability table, and JSON export.
-
-## Common Mistakes
-
-- **Mixing lockfiles/tests into source reduction:** Always report eligible `source + config` tokens separately from tests and carried/generated files.
-- **Skipping the firewall:** An Author that sees the original diff anchors on its layout (yielding ~2–10% cuts); a fresh Author with a behavioral spec + Pass 2 unification achieves real structural shrinkage.
-- **Stopping after Pass 1 first-green:** Clean-room first-shot output often matches or slightly exceeds original line count under strict formatters. Run Pass 2 architectural unification, then re-verify against every frozen check.
-- **Over-promising line cuts on formatter-enforced clean code:** Auto-formatters (`oxfmt`, `prettier`, `black`) wrap `it.each` tables vertically. Measure actual formatted lines and tokens—never quote unexecuted paper estimates as achieved savings.
-- **Applying edits directly to the user's checkout:** Always shrink inside a disposable git worktree; hand back the report and diff for explicit approval.
+- **REQUIRED SUB-SKILL:** Use quirk:simplifying-safely (paste its code-gate block when dispatching any subagent that edits code; correctness checks always outrank size cuts).
+- **REQUIRED SUB-SKILL:** Use quirk:verification-before-completion (re-run frozen checks and repo linters/formatters after the last edit).

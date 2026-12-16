@@ -216,9 +216,9 @@ def test_live_server_auth_state_and_scope_submission(tmp_path: Path) -> None:
 
         with urllib.request.urlopen(f"{base}/api/state?token={token}") as resp:
             doc = json.loads(resp.read().decode("utf-8"))
-            assert doc["status"] == "awaiting_scope"
+            assert doc["status"] == "mapping"
 
-        # Submit scope: carry billing.py, drop README.md
+        # Submit scope using legacy payload (backward-compatible)
         caps = {c["name"]: c["id"] for c in doc["capabilities"]}
         payload = json.dumps({
             "mode": "shrink",
@@ -238,11 +238,203 @@ def test_live_server_auth_state_and_scope_submission(tmp_path: Path) -> None:
             assert resp.status == 200
             assert updated["scope_submitted"] is True
             assert updated["status"] == "running"
-            assert updated["stage"] == 3
+            assert updated["stage"] == 4
+            assert updated["execution_mode"] == "cleanroom"
             by_name = {c["name"]: c for c in updated["capabilities"]}
             assert by_name["billing.py"]["state"] == "kept"
+            assert by_name["billing.py"]["action"] == "freeze"
             assert by_name["README.md"]["state"] == "out"
+            assert by_name["README.md"]["action"] == "remove"
             assert scope_event.is_set()
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_parse_pr_mr_ref_urls_and_ids() -> None:
+    gl = shrink_state.parse_pr_mr_ref(
+        "mr",
+        "https://gitlab.rechargeapps.net/engineering/customcheckout/-/merge_requests/38461/diffs",
+    )
+    assert gl == {"host": "gitlab.rechargeapps.net", "repo_arg": "engineering/customcheckout", "iid": "38461"}
+    assert shrink_state.parse_pr_mr_ref("mr", "!38461")["iid"] == "38461"
+
+    gh = shrink_state.parse_pr_mr_ref("pr", "https://github.com/acme/widget/pull/42/files")
+    assert gh == {"host": "github.com", "repo_arg": "acme/widget", "iid": "42"}
+    assert shrink_state.parse_pr_mr_ref("pr", "#42")["iid"] == "42"
+
+
+def test_capabilities_redesign_prepass_actions_and_remeasure(tmp_path: Path) -> None:
+    repo = _init_sample_repo(tmp_path)
+    state_path = tmp_path / "state.json"
+
+    subprocess.run(
+        [sys.executable, str(SHRINK_STATE), "init", "--state", str(state_path), "--repo", str(repo), "--kind", "range", "--target", "HEAD~1..HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    # Decompose src/billing.py into two functional capabilities using hunk auto-counting + keep dead/frozen items
+    caps_spec = tmp_path / "caps.json"
+    caps_spec.write_text(json.dumps({
+        "groups": [
+            {"id": "pricing", "label": "Pricing Calculation"},
+            {"id": "legacy", "label": "Legacy / Lock"},
+        ],
+        "capabilities": [
+            {
+                "id": "cap-a",
+                "name": "Primary billing math",
+                "path": "src/billing.py",
+                "hunks": "1-6",
+                "group": "pricing",
+                "description": "Computes primary invoice formula",
+                "options": [
+                    {"id": "opt-unify", "label": "Unify with secondary helper", "est_token_cut": 20},
+                ],
+            },
+            {
+                "id": "cap-b",
+                "name": "Secondary duplicated math",
+                "path": "src/billing.py",
+                "hunks": "8-13",
+                "group": "pricing",
+                "description": "Identical formula duplicated under helper_b",
+            },
+            {
+                "id": "cap-lock",
+                "name": "Dependency lockfile",
+                "path": "uv.lock",
+                "group": "legacy",
+                "category": "generated",
+                "action": "freeze",
+            },
+            {
+                "id": "cap-dead",
+                "name": "Unused readme stub",
+                "path": "README.md",
+                "group": "legacy",
+                "category": "docs",
+                "action": "remove",
+            },
+        ],
+    }))
+    subprocess.run(
+        [sys.executable, str(SHRINK_STATE), "set-capabilities", "--state", str(state_path), "--spec", str(caps_spec)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    doc = json.loads(state_path.read_text())
+    assert doc["stage"] == 2
+    assert len(doc["capabilities"]) == 4
+    by_id = {c["id"]: c for c in doc["capabilities"]}
+    assert by_id["cap-a"]["lines_before"] == 6
+    assert by_id["cap-a"]["tokens_before"] > 0
+    assert by_id["cap-b"]["lines_before"] == 6
+    assert by_id["cap-dead"]["action"] == "remove"
+
+    # Stage 2: Redesign Pre-Pass
+    rd_spec = tmp_path / "redesigns.json"
+    rd_spec.write_text(json.dumps([
+        {
+            "id": "rd-merge",
+            "title": "Unify helper_a and helper_b into one formula",
+            "kind": "parity",
+            "capabilities": ["cap-a", "cap-b"],
+            "est_token_cut": 25,
+            "est_line_cut": 6,
+            "approach": "Extract _calc(x) shared by both exports.",
+            "recommended": True,
+        },
+        {
+            "id": "rd-drop-b",
+            "title": "Remove helper_b alias entirely",
+            "kind": "tradeoff",
+            "capabilities": ["cap-b"],
+            "est_token_cut": 30,
+            "est_line_cut": 7,
+            "approach": "Callers import helper_a directly.",
+            "tradeoff": "Breaks callers importing helper_b",
+            "recommended": False,
+        },
+    ]))
+    subprocess.run(
+        [sys.executable, str(SHRINK_STATE), "set-redesigns", "--state", str(state_path), "--spec", str(rd_spec)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    doc = json.loads(state_path.read_text())
+    assert doc["stage"] == 3
+    assert doc["status"] == "awaiting_scope"
+    assert len(doc["redesigns"]) == 2
+    assert doc["redesigns"][0]["selected"] is True
+    assert doc["redesigns"][1]["selected"] is False
+
+    # Stage 3: Apply 4-way capability actions + redesign approval + direct execution mode
+    updated = dashboard.apply_scope_decision(state_path, {
+        "mode": "direct",
+        "selected_redesigns": ["rd-merge"],
+        "capabilities": [
+            {"id": "cap-a", "action": "redesign", "selected_option": "opt-unify"},
+            {"id": "cap-b", "action": "reduce"},
+            {"id": "cap-lock", "action": "freeze"},
+            {"id": "cap-dead", "action": "remove"},
+        ],
+    })
+    assert updated["execution_mode"] == "direct"
+    assert updated["stage"] == 4
+    by_id = {c["id"]: c for c in updated["capabilities"]}
+    assert by_id["cap-a"]["action"] == "redesign"
+    assert by_id["cap-a"]["selected_option"] == "opt-unify"
+    assert by_id["cap-b"]["action"] == "reduce"
+    assert by_id["cap-lock"]["action"] == "freeze"
+    assert by_id["cap-dead"]["action"] == "remove"
+
+    # Stage 5: Shrink src/billing.py in the repo and run `remeasure`
+    (repo / "src" / "billing.py").write_text("def helper_a(x):\n    return (x + 1) * 10 - 11\nhelper_b = helper_a\n")
+    res = subprocess.run(
+        [
+            sys.executable, str(SHRINK_STATE), "remeasure",
+            "--state", str(state_path),
+            "--worktree", str(repo),
+            "--pass-label", "Direct Refactor",
+            "--tests", "1/1",
+            "--cap-state", "pass",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    rem = json.loads(res.stdout)
+    assert rem["summary"]["eligible_source"]["lines_after"] == 3
+    assert rem["summary"]["eligible_source"]["token_cut_pct"] > 0
+    final_doc = json.loads(state_path.read_text())
+    assert len(final_doc["passes"]) == 1
+    assert final_doc["passes"][0]["label"] == "Direct Refactor"
+
+
+def test_fast_path_recommended_flag(tmp_path: Path) -> None:
+    repo = tmp_path / "tiny-repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Tester")
+    (repo / "a.py").write_text("x = 1\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "init")
+    (repo / "a.py").write_text("x = 1\ny = 2\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "small untested change")
+
+    st = tmp_path / "tiny.json"
+    subprocess.run(
+        [sys.executable, str(SHRINK_STATE), "init", "--state", str(st), "--repo", str(repo), "--kind", "range", "--target", "HEAD~1..HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    doc = json.loads(st.read_text())
+    assert doc["summary"]["fast_path_recommended"] is True

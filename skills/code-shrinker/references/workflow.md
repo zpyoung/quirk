@@ -1,103 +1,132 @@
-# Code Shrinker Workflow Reference
+# Code Shrinker Workflow
 
 ## Contents
 
-- [Target Resolution](#target-resolution)
-- [Stage 1: Map & Audit](#stage-1-map--audit)
-- [Stage 2: Scope Gate](#stage-2-scope-gate)
-- [Stage 3: Freeze Behavioral Checks](#stage-3-freeze-behavioral-checks)
-- [Stage 4: Firewalled Clean-Room Author (Pass 1)](#stage-4-firewalled-clean-room-author-pass-1)
-- [Stage 5: Verify, Repair & Unify (Pass 2)](#stage-5-verify-repair--unify-pass-2)
-- [Stage 6: Delivery & Calibration Expectations](#stage-6-delivery--calibration-expectations)
+- [CLI Cheat Sheet](#cli-cheat-sheet)
+- [Stage 1 — Target & Capability Decomposition](#stage-1--target--capability-decomposition)
+- [Stage 2 — Redesign Pre-Pass](#stage-2--redesign-pre-pass)
+- [Stage 3 — Capability Scope Gate & Fast-Path](#stage-3--capability-scope-gate--fast-path)
+- [Stage 4 — Freeze Checks & Knock-Out Verification](#stage-4--freeze-checks--knock-out-verification)
+- [Stage 5 — Firewalled Rewrite, Unification & Remeasure](#stage-5--firewalled-rewrite-unification--remeasure)
+- [Stage 6 — Verify & Deliver](#stage-6--verify--deliver)
+- [Calibration & Realistic Expectations](#calibration--realistic-expectations)
 
-## Target Resolution
+## CLI Cheat Sheet
 
-`scripts/shrink_state.py init` accepts six `--kind` modes:
-
-| `--kind` | `--target` example | How files are resolved |
-|---|---|---|
-| `range` | `main..HEAD` or `base..head` | `git diff <base>..<head>` + file contents at base/head |
-| `working` | `HEAD` | Unstaged + staged diff against `HEAD` plus untracked non-ignored files |
-| `paths` | `src/billing,src/shared/money.ts` | Explicit files or recursive directories |
-| `patch` | `/tmp/change.patch` | Unified diff file on disk |
-| `pr` | `123` or GitHub PR URL | `gh pr diff <target>` |
-| `mr` | `456` or GitLab MR URL | `glab mr diff <target> --raw` |
-
-For `pr` or `mr` targets when rewriting is requested, fetch the exact `base_sha` and `head_sha` so both baseline measurement and the clean-room worktree compare against the identical base commit.
-
-## Stage 1: Map & Audit
-
-After `shrink_state.py init`, inspect the mapped files for four high-leverage bloat sources before opening the Scope Gate:
-
-1. **Dead code & unused assets:** Exported components/helpers with zero callers in the target or repo, unused CSS selectors, zero-consumer stubs.
-2. **Reimplemented dependencies:** Check `package.json` / `pyproject.toml` / existing routes on the base branch before keeping custom UI primitives, hand-rolled charts, or client-side reimplementations of server validators.
-3. **Duplicated harnesses & lockfiles:** Repeated `conftest.py`, `Dockerfile`, CI/deploy YAML, or multiple lockfiles resolving the same dependency set with 0–1 version differences.
-4. **File fragmentation:** Clusters of <=15-line wrapper files that can be colocated into cohesive modules.
-
-Record findings on affected capabilities via `shrink_state.py update --cap <path> --note "…"`.
-
-## Stage 2: Scope Gate
-
-Launch the live dashboard in a background process (or foreground with `--wait-scope`):
+Do **not** read `scripts/shrink_state.py` or `scripts/dashboard.py` source during a run—use this cheat sheet or `--help`. Let `S` be `skills/code-shrinker/scripts`.
 
 ```bash
-python3 "$SKILL_DIR/scripts/dashboard.py" serve \
-  --state /tmp/code-shrinker/state.json \
-  --wait-scope
-```
+# 1. Scan target (accepts full GitLab MR / GitHub PR URLs with auto-fetch)
+python3 "$S/shrink_state.py" init \
+  --state /tmp/code-shrinker/<slug>/state.json \
+  --repo /path/to/repo --project "<name>" \
+  --kind mr --target "https://gitlab.../merge_requests/38461"
 
-Print the `url` (which contains the per-run `token` query parameter) for the user. When the user clicks **Stop at Audit**, jump directly to Stage 6 (`export`). When the user clicks **Submit & Start**, `state.json` records `scope_decision` with each capability's `in_scope` and `carry` flags.
+# 2. Replace file seed with functional capabilities (auto-counts hunks when tokens_before omitted)
+python3 "$S/shrink_state.py" set-capabilities \
+  --state /tmp/code-shrinker/<slug>/state.json \
+  --spec /tmp/code-shrinker/<slug>/capabilities.json
 
-Capabilities marked `carry: true` (`state: "kept"`) stay byte-for-byte identical to the original and are excluded from the eligible source-token denominator.
+# 3. Record Redesign Pre-Pass proposals and advance to Stage 3 (Scope Gate)
+python3 "$S/shrink_state.py" set-redesigns \
+  --state /tmp/code-shrinker/<slug>/state.json \
+  --spec /tmp/code-shrinker/<slug>/redesigns.json
 
-## Stage 3: Freeze Behavioral Checks
+# 4. Serve live Scope Gate (backgrounded; exits when owner submits)
+python3 "$S/dashboard.py" serve \
+  --state /tmp/code-shrinker/<slug>/state.json --wait-scope
 
-1. Run the target's existing tests on the original commit/checkout and record exact pass counts (`passed/total`).
-2. Identify the public contract tested by those suites: exported function signatures, HTTP/CLI shapes, rendered UI copy strings, and error behavior.
-3. **Knock-out spot check:** For critical capabilities, temporarily disable a rule or branch in a scratch copy and verify a test fails. Capabilities with zero tests or no failing check on knock-out remain marked `gap: true` (yellow halo on the star sky)—never report them as verified.
-4. Copy the frozen test files into a read-only verifier directory outside the Author's worktree.
+# 5. Remeasure clean-room worktree consistently with init (never hand-roll diff counters)
+python3 "$S/shrink_state.py" remeasure \
+  --state /tmp/code-shrinker/<slug>/state.json \
+  --worktree /tmp/code-shrinker/<slug>/cleanroom \
+  --pass-label "Pass 1 (Clean-Room)" --tests "91/91" --cap-state wrote
 
-## Stage 4: Firewalled Clean-Room Author (Pass 1)
+# 6. Update individual capability checks / notes / stage
+python3 "$S/shrink_state.py" update \
+  --state /tmp/code-shrinker/<slug>/state.json \
+  --stage 6 --status succeeded --sentence "..."
 
-Create a disposable worktree at the clean base commit (for PR/MR/branch targets) or a clean sibling directory (for standalone paths):
-
-```bash
-git worktree add --detach /tmp/code-shrinker/<run_id>/cleanroom <base_sha>
-```
-
-Write a **leak-free behavioral specification** containing:
-- Required capabilities (only those with `in_scope: true` and `carry: false`).
-- Public API/export names, signatures, config/flag names, and exact user-facing strings or error shapes.
-- Available dependencies and helpers already present on the base branch.
-- Zero implementation code from the original diff and zero test source code.
-
-Dispatch a fresh subagent (`CleanRoomAuthor`) scoped strictly to the cleanroom worktree and the behavioral spec, with the `quirk:simplifying-safely` `M6` correctness-gate block pasted into its prompt. Update each capability state to `wrote` as it lands.
-
-## Stage 5: Verify, Repair & Unify (Pass 2)
-
-1. **Deterministic verification:** Copy the frozen test files untouched into the cleanroom worktree and run the project's test runner, linter, formatter, and typechecker.
-2. **Firewalled repair (if needed):** If a frozen test fails, send the Author *only* the failing test name and assertion diff (expected vs. received)—never the test file body. Cap repairs at 6 rounds.
-3. **Pass 2 architectural unification:** First-shot clean-room code often hits green with only ~5–15% token reduction. Inspect the green Pass 1 diff for remaining cross-file duplication (shared hooks, colocated single-caller helpers, collapsed wrapper files), unify cleanly, run the repo formatter (`oxfmt`, `prettier`, `ruff`/`black`), and re-run **every** frozen test plus pre-existing regression suites.
-4. **Optional test consolidation (reported separately):** If the user also wants smaller tests, consolidate fixtures/tables in a separate measured pass and verify 100% assertion preservation. Report prod tokens and test lines/tokens separately.
-5. Record each pass via `shrink_state.py update --add-pass '{"label":"…","tokens":…,"lines":…,"cut_pct":…,"tests":"…"}'`.
-
-## Stage 6: Delivery & Calibration Expectations
-
-Export the standalone offline HTML report:
-
-```bash
-python3 "$SKILL_DIR/scripts/dashboard.py" export \
-  --state /tmp/code-shrinker/state.json \
+# 7. Export self-contained offline HTML report (zero network requests)
+python3 "$S/dashboard.py" export \
+  --state /tmp/code-shrinker/<slug>/state.json \
   --out .quirk/html/code-shrinker-<slug>.html
 ```
 
-Present:
-- Link to the offline HTML report and summary table (Original vs. Pass 1 vs. Pass 2 for both eligible source tokens and all-file lines).
-- Explicit list of any `gap` (unverified) capabilities or architectural tradeoffs.
-- Ask before applying the cleanroom worktree diff onto the user's working branch, and clean up disposable worktrees once done.
+## Stage 1 — Target & Capability Decomposition
 
-### Realistic Reduction Benchmarks
+1. Run `shrink_state.py init` to capture exact baseline tokens, lines, file categories (`source`, `config`, `test`, `generated`, `docs`), and exact 5-line duplicate blocks.
+2. Perform a fast **host-repo audit** on the base branch:
+   - What libraries, design-system primitives, or backend validation endpoints already exist?
+   - Which added files, components, CSS selectors, or stubs have zero callers anywhere in the repo?
+   - Are there multiple lockfiles or duplicated test/deploy harnesses?
+3. **Decompose into functional capabilities** (mandatory whenever a single file holds multiple distinct responsibilities or > ~500 tokens):
+   - Group by **user-visible functionality / feature concern**, not filenames (e.g., `Client-side field validation`, `Action catalog & sample`, `Review cards & counts`, `Post-commit error reporting`, `Legacy upload template [dead]`).
+   - Record `path`, `hunks` (e.g. `"325-334,424-466"`), `description`, `flags`, `gap` (true if untested), and default `action` (`reduce`, `freeze` for lockfiles/generated/docs, or `remove` suggestion noted in `flags`).
+   - Call `shrink_state.py set-capabilities` so the Star Sky and Scope Gate operate on functionality instead of raw files.
 
-- **Already-clean incremental feature PRs:** Expect **~15–30% eligible source token cut** (and ~10–20% total line cut after auto-formatting).
-- **Full-repo or bloated/prototype changesets (100% behavior kept):** Expect **~40–55% source token cut** (matching `nanolize`'s `scope=all` average of 45.3%).
-- **70%+ cuts:** Achievable only via **Scope Gate pruning** (dropping unused capabilities) or eliminating duplicated infrastructure/validation layers (e.g., consolidating lockfiles or removing client-side duplicates of server validators).
+## Stage 2 — Redesign Pre-Pass
+
+Before freezing a single test, spend one deliberate pass thinking from first principles: **what architectural redesigns would dramatically cut tokens without losing functionality or coverage?**
+
+Classify every concrete proposal as either:
+
+- **`parity` (Zero-tradeoff redesign):** Preserves 100% of external behavior and test coverage (e.g., unifying two parallel panels into one shared hook; replacing custom charts/primitives with an already-installed library; collapsing per-service test harnesses into one parametrized suite; data-driving repetitive renderers).
+- **`tradeoff` (Architectural / scope shift):** Unlocks deeper cuts by moving *where* or *how* a behavior executes or dropping dead/redundant layers (e.g., removing a client-side validation mirror and letting the existing backend endpoint validate; adding a thin `POST /validate` endpoint to eliminate duplicated JS validators; switching N redundant lockfiles to one shared workspace lockfile; dropping an unreferenced legacy template).
+
+For each proposal, record `id`, `title`, `kind`, `capabilities`, `est_token_cut`, `est_line_cut`, `approach`, `tradeoff`, `coverage_impact`, and `recommended` via `shrink_state.py set-redesigns`.
+
+## Stage 3 — Capability Scope Gate & Fast-Path
+
+1. Run `dashboard.py serve --state <state.json> --wait-scope` in the background and share the `http://127.0.0.1:<port>/?token=<token>` link.
+2. Include a compact terminal summary of the decomposed capabilities and Redesign Pre-Pass proposals so the user can review either in the browser or in chat.
+3. Wait for the user to submit their decisions:
+   - Per-capability action: **Reduce**, **Redesign** (plus chosen option when multiple exist), **Freeze** (keep byte-for-byte), or **Remove** (drop/revert from the change set).
+   - Approved Redesign Pre-Pass proposals (`selected_redesigns`).
+   - Execution mode:
+     - **Clean-Room Shrink** (`cleanroom`): full firewalled Pass 1 + Pass 2 workflow.
+     - **Direct Refactor** (`direct`): **recommended fast-path** when `summary.fast_path_recommended` is true (<300 eligible source lines and 0 existing tests)—skips building an oversized scratch harness when targeted refactoring + approved redesigns deliver the main cut cleanly.
+     - **Stop at Audit** (`audit_only`): export the audit & redesign report without touching code.
+
+## Stage 4 — Freeze Checks & Knock-Out Verification
+
+1. Create an isolated clean-room worktree at `target.base` (never edit the user's main checkout).
+2. Copy or synthesize behavioral checks **only for surviving capabilities** (`reduce`, `redesign`, `freeze`):
+   - **Never freeze assertions for `remove`d capabilities.**
+   - **Adapt assertions for approved `tradeoff` redesigns** (e.g., if the user chose Option A to validate on `/upload` instead of Step 2, do not freeze Step 2 JS validator checks).
+3. Verify frozen checks pass on the original target (adapted for approved removals/tradeoffs).
+4. **Knock-out spot check:** Disable or revert at least one surviving capability in a copy (or run checks against `target.base`) and verify checks fail. Mark `gap: true` on any capability whose breakage is not caught.
+
+## Stage 5 — Firewalled Rewrite, Unification & Remeasure
+
+### Clean-Room Mode (`execution_mode == "cleanroom"`)
+
+1. **Pass 1 — Firewalled Clean-Room Author:**
+   - Write a behavioral spec covering surviving capabilities, exact public contracts, existing repo helpers/deps, and **all approved Redesign Pre-Pass decisions** (never include original draft diffs or frozen test source).
+   - Dispatch a fresh subagent on the clean worktree with the `quirk:simplifying-safely` code-gate block pasted verbatim.
+   - Run the frozen checks externally. On failure, send only concise assertion summaries (max 3 repair rounds).
+   - Measure deterministically with `shrink_state.py remeasure --worktree <dir> --pass-label "Pass 1 (Clean-Room)"`.
+2. **Pass 2 — Deliberate Unification:**
+   - Stop-at-first-green clean-room passes rarely hit minimal size on their own. Run a second unification pass targeting cross-capability duplication, wrapper files, and remaining approved redesigns.
+   - Re-run all frozen checks + repo formatter/linter (`oxfmt`, `oxlint`, `ruff`, `tsc`, etc.).
+   - Measure with `shrink_state.py remeasure --worktree <dir> --pass-label "Pass 2 (Unified)"`.
+
+### Direct Refactor Mode (`execution_mode == "direct"`)
+
+1. Start from the target head in an isolated worktree.
+2. Apply approved `remove` cuts, approved Redesign Pre-Pass changes, and targeted Pass 2 unifications directly.
+3. Run frozen checks + syntax/type/lint checks and measure via `shrink_state.py remeasure --worktree <dir> --pass-label "Direct Refactor"`.
+
+## Stage 6 — Verify & Deliver
+
+1. Confirm all frozen checks, syntax/type checks, and repo formatters pass **after the last edit** (`quirk:verification-before-completion`).
+2. Save a clean unified patch (`git diff <base> > /tmp/code-shrinker/<slug>/shrunk.patch`).
+3. Export the self-contained offline report via `dashboard.py export` to `.quirk/html/code-shrinker-<slug>.html`.
+4. Deliver a concise summary: eligible-source token cut, all-files line cut, approved redesigns, Pass 1 → Pass 2 progression, verification commands run, and paths to the HTML report and patch. Ask before applying the patch to the user's branch or opening an MR.
+
+## Calibration & Realistic Expectations
+
+Measured pilots and `nanolize` full-scope (`scope=all`) runs show:
+- **Zero-tradeoff parity on already-clean feature PRs:** ~15–35% eligible source tokens (auto-formatters expand compact table rows vertically).
+- **Redesign Pre-Pass + dead-code / redundant-layer removal:** ~40–65% eligible source tokens.
+- **75%+ cuts:** Only realistic when removing unneeded capabilities (`Remove`) or eliminating duplicated infrastructure/validation layers (shared lockfiles, server-backed validation, dropping dead packages).

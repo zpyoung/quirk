@@ -1,92 +1,82 @@
-# Code Shrinker State Schema
+# Run State Schema & Dashboard API
 
 ## Contents
 
-- [Top-Level Document](#top-level-document)
-- [Capability Object](#capability-object)
-- [States & Visual Mapping](#states--visual-mapping)
-- [Summary Block](#summary-block)
-- [Live Server Endpoints](#live-server-endpoints)
+- [State Document (`state.json`)](#state-document-statejson)
+- [Capability Actions & Star States](#capability-actions--star-states)
+- [Redesign Pre-Pass Schema](#redesign-pre-pass-schema)
+- [Local Server Endpoints](#local-server-endpoints)
 
-## Top-Level Document
+## State Document (`state.json`)
 
-`scripts/shrink_state.py` writes and `scripts/dashboard.py` reads a single JSON file (`state.json`):
-
-```json
-{
-  "schema_version": 1,
-  "run_id": "a1b2c3d4",
-  "project": "my-repo",
-  "repo": "/abs/path/to/repo",
-  "target": { "kind": "range", "spec": "main..HEAD", "base": "main", "head": "HEAD" },
-  "tokenizer": "nanolize",
-  "started_at": "2026-12-16T12:00:00Z",
-  "updated_at": "2026-12-16T12:05:00Z",
-  "status": "awaiting_scope",
-  "stage": 2,
-  "stages": [
-    { "id": 1, "key": "map", "label": "Target & Map" }
-  ],
-  "sentence": "Mapped 12 files across 3 groups.",
-  "scope_submitted": false,
-  "scope_decision": null,
-  "groups": [{ "id": "modals", "label": "modals", "children": ["cap_id_1"] }],
-  "capabilities": [],
-  "passes": [],
-  "activity": [],
-  "summary": {}
-}
-```
-
-Valid `status` values: `awaiting_scope`, `running`, `succeeded`, `completed_with_gaps`, `delivered_with_failures`, `audit_only`.
-
-## Capability Object
-
-Each entry in `capabilities[]` represents a file or logical capability leaf:
+Schema version `2`. Written atomically by `scripts/shrink_state.py` and updated by `scripts/dashboard.py` when the user submits the Scope Gate.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | `string` | Stable 10-char SHA-1 prefix of `path` |
-| `name` | `string` | Short display name (filename or capability name) |
-| `path` | `string` | Repo-relative path |
-| `group` | `string` | Group id matching `groups[].id` |
-| `category` | `string` | `source` \| `config` \| `test` \| `generated` \| `docs` |
-| `state` | `string` | `out` \| `dim` \| `ready` \| `wrote` \| `pass` \| `fail` \| `kept` |
-| `in_scope` | `boolean` | False when dropped in the Scope Gate |
-| `carry` | `boolean` | True when kept byte-for-byte (`state: "kept"`) |
-| `gap` | `boolean` | True when no valid behavioral check verifies this capability (yellow halo) |
-| `tokens_before` / `tokens_after` | `int` / `int \| null` | Measured token counts (`null` until rewritten) |
-| `lines_before` / `lines_after` | `int` / `int \| null` | Measured line counts (`null` until rewritten) |
-| `symbols` | `string[]` | Exported/public classes and callables |
-| `checks` | `{passed, failed, total}` | Frozen check outcomes for this capability |
-| `flags` | `string[]` | Audit signals (duplicated lines, lockfile, renamed file, etc.) |
+| `schema_version` | `int` | `2` |
+| `run_id`, `project`, `repo` | `string` | Run identifier, display title, and repository root |
+| `target` | `object` | `{kind, spec, base, head, title?}` |
+| `tokenizer` | `string` | `nanolize`, `tiktoken`, or `heuristic` |
+| `status` | `string` | `mapping`, `redesign_prepass`, `awaiting_scope`, `running`, `succeeded`, `completed_with_gaps`, `delivered_with_failures`, `audit_only` |
+| `stage` | `int` | `1`–`6` matching `stages[]` |
+| `execution_mode` | `string` | `cleanroom`, `direct`, or `audit_only` |
+| `file_baseline` | `array` | Original per-file baseline (`path`, `category`, `tokens_before`, `lines_before`) preserved when capabilities decompose files |
+| `redesigns` | `array` | Redesign Pre-Pass proposals (`id`, `title`, `kind`, `capabilities`, `est_token_cut`, `est_line_cut`, `approach`, `tradeoff`, `coverage_impact`, `recommended`, `selected`) |
+| `groups` | `array` | Functional groups (`id`, `label`, `children` capability IDs) |
+| `capabilities` | `array` | Capability stars (`id`, `name`, `path`, `files`, `hunks`, `granularity`, `group`, `category`, `description`, `action`, `state`, `in_scope`, `carry`, `gap`, `tokens_before`, `tokens_after`, `lines_before`, `lines_after`, `options`, `selected_option`, `checks`, `flags`, `notes`) |
+| `passes` | `array` | Pass snapshots recorded by `remeasure` (`label`, `tokens`, `lines`, `cut_pct`, `tests`, `at`) |
+| `summary` | `object` | Recomputed aggregates: `eligible_source`, `all_files`, `by_category`, `action_counts`, `state_counts`, `fast_path_recommended`, `selected_redesign_cut`, `checks` |
 
-## States & Visual Mapping
+## Capability Actions & Star States
 
-| State | Label | Star Color | Meaning |
-|---|---|---|---|
-| `dim` | To shrink | Dim white (`#8b9198`) | Selected for rewrite, not started |
-| `ready` | Frozen | Bright white (`#eef3f8`) | Frozen baseline checks verified on original |
-| `wrote` | Rewritten | Dark green (`#4c7614`) | Clean-room implementation written |
-| `pass` | Verified | Bright green (`#8bce37`) | All frozen checks pass on the rewrite |
-| `fail` | Failed | Red (`#e6364e`) | One or more frozen checks failed |
-| `kept` | Kept | Blue (`#248fff`) | Carried byte-for-byte; excluded from rewrite budget |
-| `out` | Dropped | Dust (`#464a50`) | Removed from scope at Scope Gate |
-| `gap: true` | Unverified | Yellow ring (`#fdd506`) | Missing or unrun checks; cannot count as `pass` |
+### Capability actions (owner decision at Scope Gate)
 
-## Summary Block
+| Action | Meaning | Resulting fields |
+|---|---|---|
+| `reduce` | Shrink while keeping 100% of behavior & coverage | `in_scope: true`, `carry: false`, `state: "dim"` |
+| `redesign` | Apply approved Redesign Pre-Pass proposal / option | `in_scope: true`, `carry: false`, `state: "dim"` |
+| `freeze` | Keep byte-for-byte unchanged (excluded from rewrite budget) | `in_scope: true`, `carry: true`, `state: "kept"` |
+| `remove` | Drop / revert functionality from scope (excluded from frozen checks) | `in_scope: false`, `carry: false`, `state: "out"`, `tokens_after: 0` |
 
-Recomputed automatically on every save by `shrink_state.recompute_summary()`:
+### Star visual states (`state`)
 
-- `eligible_source`: `source` + `config` capabilities where `in_scope == true` and `carry == false` (matches `nanolize`'s source-token denominator).
-- `all_files`: Every capability including tests, docs, and carried/generated files.
-- `by_category`: Per-category breakdown (`files`, `lines_before`, `lines_after`, `tokens_before`, `tokens_after`).
+| State | Color | Meaning |
+|---|---|---|
+| `dim` | Grey | In scope, awaiting freeze or rewrite |
+| `ready` | Bright white | Behavioral checks frozen and verified |
+| `wrote` | Dark green | Rewritten, awaiting verification |
+| `pass` | Bright green | Rewritten and all frozen checks pass |
+| `fail` | Red | Frozen check failed |
+| `kept` | Blue | Frozen / carried byte-for-byte |
+| `out` | Dim dust | Removed from scope |
+| `gap: true` | Yellow halo | Missing automated coverage or knock-out gap |
 
-## Live Server Endpoints
+## Redesign Pre-Pass Schema
 
-`scripts/dashboard.py serve` binds `127.0.0.1` only and requires `?token=<auth_token>` on every route:
+Input JSON for `shrink_state.py set-redesigns --spec <file>`:
 
-- `GET /?token=…` — Serves the interactive HTML dashboard in live polling mode.
-- `GET /api/state?token=…` — Returns the current `state.json` document.
-- `POST /api/scope?token=…` — Persists `{ mode, capabilities: [{ id, in_scope, carry }] }`, recomputes summary, advances stage, and returns updated state.
-- `POST /api/shutdown?token=…` — Cleanly stops the local server.
+```json
+[
+  {
+    "id": "rd-shared-hook",
+    "title": "Unify Add & Swap pricing panels into one hook",
+    "kind": "parity",
+    "capabilities": ["cap-add-panel", "cap-swap-panel"],
+    "est_token_cut": 1100,
+    "est_line_cut": 90,
+    "approach": "Extract shared useDynamicPricingModal hook and inline notice.",
+    "tradeoff": "None (100% behavior & coverage parity)",
+    "coverage_impact": "All existing panel tests pass untouched",
+    "recommended": true
+  }
+]
+```
+
+## Local Server Endpoints
+
+`scripts/dashboard.py serve` binds strictly to `127.0.0.1` and requires `?token=<secret>` on every request:
+
+- `GET /?token=<secret>` — Live dashboard HTML
+- `GET /api/state?token=<secret>` — Latest `state.json` (polled every 1.5s)
+- `POST /api/scope?token=<secret>` — Persists `{mode, selected_redesigns, capabilities: [{id, action, selected_option}]}` and signals `--wait-scope` to exit
+- `POST /api/shutdown?token=<secret>` — Stops the local server cleanly

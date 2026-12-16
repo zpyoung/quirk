@@ -137,8 +137,8 @@ main{flex:1;display:flex;flex-direction:column;position:relative}
 .stg.now .stg-lbl,.stg.done .stg-lbl{color:var(--ink-2)}
 
 /* Content containers for Scope / Progress / Report */
-.wrap{max-width:1120px;width:100%;margin:0 auto;padding:20px 18px 40px;display:flex;flex-direction:column;gap:16px}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.wrap{max-width:1120px;width:100%;margin:0 auto;padding:20px 18px 40px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;min-width:0;max-width:100%}
 .panel h2{font-family:var(--serif);font-size:20px;font-weight:500;margin:0 0 6px}
 .panel h3{font-family:var(--serif);font-size:16px;font-weight:500;margin:0 0 10px}
 .sub{color:var(--ink-3);font-size:13px;margin:0 0 12px}
@@ -153,8 +153,26 @@ main{flex:1;display:flex;flex-direction:column;position:relative}
 .btn.primary:hover{background:var(--green-11)}
 .meter{height:8px;border-radius:99px;background:var(--gray-4);overflow:hidden;display:flex;margin:8px 0 6px}
 .meter .seg-shrink{background:var(--green-9);transition:width .2s}
+.meter .seg-redesign{background:#38d39f;transition:width .2s}
 .meter .seg-carry{background:var(--blue-9);transition:width .2s}
-.meter-meta{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+.meter .seg-remove{background:var(--red-7);transition:width .2s}
+.meter-meta{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+
+.redesign-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:10px;margin-top:10px}
+.rd-card{
+  display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:var(--radius-s);
+  background:var(--panel-2);border:1px solid var(--line);transition:border-color .15s,background .15s;
+}
+.rd-card.on{border-color:var(--green-7);background:rgba(118,185,0,.07)}
+.rd-card.tradeoff.on{border-color:var(--yellow-7);background:rgba(253,213,6,.06)}
+.rd-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.rd-hd label{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-weight:600;font-size:13px;line-height:1.35}
+.rd-hd input{margin-top:2px;accent-color:var(--green-9)}
+.rd-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rd-desc{font-size:12.5px;color:var(--ink-2);margin:0}
+.rd-trade{font-size:11.5px;color:var(--ink-3);margin:0}
+.btn.fast{background:var(--blue-3);border-color:var(--blue-7);color:var(--blue-11)}
+.btn.fast:hover{background:var(--blue-7);color:#fff}
 
 .group-box{border:1px solid var(--line-2);border-radius:var(--radius-s);margin-bottom:10px;overflow:hidden}
 .group-hd{
@@ -163,20 +181,36 @@ main{flex:1;display:flex;flex-direction:column;position:relative}
 }
 .group-hd small{font-family:var(--mono);color:var(--ink-3);font-weight:400}
 .cap-row{
-  display:grid;grid-template-columns:26px 1fr auto auto auto;align-items:center;gap:10px;
-  padding:8px 12px;border-top:1px solid var(--line-2);transition:background .12s;
+  display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;
+  padding:10px 12px;border-top:1px solid var(--line-2);transition:background .12s;
 }
 .cap-row:hover{background:rgba(255,255,255,.025)}
+.cap-row.act-redesign{background:rgba(56,211,159,.07)}
 .cap-row.carried{background:rgba(36,143,255,.08)}
-.cap-row.dropped{opacity:.48}
+.cap-row.dropped{opacity:.52;background:rgba(230,54,78,.05)}
 .cap-name{min-width:0}
-.cap-name strong{display:block;font-size:13px;word-break:break-word}
-.cap-name span{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.k-btn{
-  background:var(--panel-2);border:1px solid var(--line);color:var(--ink-3);
-  border-radius:6px;padding:3px 7px;font-family:var(--mono);font-size:11px;
+.cap-name strong{display:block;font-size:13.5px;word-break:break-word}
+.cap-desc{display:block;font-size:12px;color:var(--ink-2);margin-top:2px}
+.cap-loc{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cap-opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.opt-pill{
+  background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);
+  border-radius:var(--pill);padding:3px 9px;font-family:var(--mono);font-size:11px;
 }
-.k-btn.on{background:var(--blue-3);border-color:var(--blue-7);color:var(--blue-11)}
+.opt-pill.on{background:rgba(56,211,159,.16);border-color:#38d39f;color:#9ff4d2}
+.act-seg{
+  display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel-2);
+}
+.act-btn{
+  background:transparent;border:0;border-right:1px solid var(--line-2);color:var(--ink-3);
+  padding:4px 8px;font-family:var(--mono);font-size:11px;transition:.12s;white-space:nowrap;
+}
+.act-btn:last-child{border-right:0}
+.act-btn:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.act-btn.on-reduce{background:var(--green-3);color:var(--green-11);font-weight:600}
+.act-btn.on-redesign{background:rgba(56,211,159,.18);color:#8ff2cc;font-weight:600}
+.act-btn.on-freeze{background:var(--blue-3);color:var(--blue-11);font-weight:600}
+.act-btn.on-remove{background:var(--red-3);color:var(--red-11);font-weight:600}
 
 /* Cards & Tables */
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
@@ -202,12 +236,18 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
 .toast.show{display:block}
 @media(max-width:720px){
   .topbar{padding:8px 12px}
+  .brand{flex-wrap:wrap;gap:6px}
   .proj{max-width:130px}
+  .wrap{padding:12px 10px 28px}
+  .panel{padding:12px}
+  .btn{font-size:11.5px;padding:5px 10px}
   .search{display:none}
   .stage-track .stg-lbl{display:none}
   .footbar{padding:8px 12px 10px}
-  .cap-row{grid-template-columns:24px 1fr auto}
+  .cap-row{grid-template-columns:1fr;gap:8px}
   .cap-row .hide-sm{display:none}
+  .act-seg{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}
+  .act-btn{text-align:center;padding:5px 4px;font-size:10.5px}
   .facts-banner{max-width:100%;position:static;padding:8px 12px 0;gap:6px}
   .fact-chip{padding:5px 8px;font-size:11.5px;max-width:100%}
   .fact-chip b{font-size:14px}
@@ -245,6 +285,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
       <div class="sky-wrap">
         <div class="facts-banner" id="factsBanner"></div>
         <div class="sky-controls">
+          <button class="ctrl" id="btnGroupMode">By File</button>
           <button class="ctrl" id="btnDim">3D | 2D</button>
           <button class="ctrl" id="btnStatic">Static</button>
           <button class="ctrl" id="btnReset">Whole tree</button>
@@ -266,24 +307,32 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     <section class="view" id="view-scope">
       <div class="wrap">
         <div class="panel">
-          <h2>Choose what to shrink, carry, or drop</h2>
-          <p class="sub">Untick capabilities to drop from scope. Click <code>◆ Keep</code> to carry a file byte-for-byte (lockfiles, generated code, immutable glue) so it is excluded from the rewrite budget.</p>
+          <h2>Choose what functionality to reduce, redesign, freeze, or remove</h2>
+          <p class="sub">Pick an action per capability before tests are frozen. <strong>Reduce</strong> shrinks with full parity, <strong>Redesign</strong> applies an architectural proposal, <strong>Freeze</strong> keeps code byte-for-byte unchanged, and <strong>Remove</strong> drops that functionality from scope.</p>
           <div class="scope-bar">
             <div class="presets">
-              <button class="btn" id="preCore">Source only (carry rest)</button>
-              <button class="btn" id="preAll">All rewriteable</button>
+              <button class="btn" id="preCore">Reduce source (freeze rest)</button>
+              <button class="btn" id="preRedesign">Apply recommended redesigns</button>
               <button class="btn" id="preReset">Reset defaults</button>
             </div>
             <div class="presets">
               <button class="btn" id="btnAuditOnly">Stop at Audit</button>
-              <button class="btn primary" id="btnSubmitScope">Submit &amp; Start</button>
+              <button class="btn" id="btnDirectRefactor">Direct Refactor</button>
+              <button class="btn primary" id="btnSubmitScope">Clean-Room Shrink</button>
             </div>
           </div>
           <div class="meter">
             <div class="seg-shrink" id="mShrink" style="width:0%"></div>
+            <div class="seg-redesign" id="mRedesign" style="width:0%"></div>
             <div class="seg-carry" id="mCarry" style="width:0%"></div>
+            <div class="seg-remove" id="mRemove" style="width:0%"></div>
           </div>
           <div class="meter-meta" id="meterMeta"></div>
+        </div>
+        <div class="panel" id="redesignPanel" style="display:none">
+          <h3>Redesign Pre-Pass Proposals</h3>
+          <p class="sub" style="margin-bottom:6px">Review architectural ideas before checks are frozen. Parity redesigns preserve 100% of behavior and test coverage; tradeoff redesigns unlock deeper cuts with explicit scope/location shifts.</p>
+          <div class="redesign-grid" id="redesignGrid"></div>
         </div>
         <div id="scopeGroups"></div>
       </div>
@@ -302,15 +351,19 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     <section class="view" id="view-report">
       <div class="wrap">
         <div class="cards" id="reportCards"></div>
+        <div class="panel" id="reportRedesignPanel" style="display:none">
+          <h3>Redesign Pre-Pass Decisions</h3>
+          <div class="tbl-wrap"><table id="redesignTable"></table></div>
+        </div>
         <div class="panel">
           <div class="scope-bar" style="margin-bottom:8px">
-            <h3 style="margin:0">By file category</h3>
+            <h3 style="margin:0">By category</h3>
             <button class="btn" id="btnDownloadJson">Download JSON</button>
           </div>
           <div class="tbl-wrap"><table id="catTable"></table></div>
         </div>
         <div class="panel">
-          <h3>Capabilities &amp; files</h3>
+          <h3>Capabilities &amp; functionality</h3>
           <div class="tbl-wrap"><table id="capTable"></table></div>
         </div>
       </div>
@@ -341,10 +394,18 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     out:   { label: 'Dropped',   color: '#464a50', glow: 'rgba(100,105,115,.15)' },
   };
   const LIVE = window.__SHRINK_LIVE__ || null;
+  const ACTION_META = {
+    reduce:   { label: 'Reduce',   cls: 'ok' },
+    redesign: { label: 'Redesign', cls: 'ok' },
+    freeze:   { label: 'Freeze',   cls: 'blue' },
+    remove:   { label: 'Remove',   cls: 'bad' },
+  };
   let state = JSON.parse(document.getElementById('shrink-bootstrap').textContent || '{}');
-  let draftScope = {}; // id -> { in_scope, carry }
+  let draftScope = {}; // id -> { action, selected_option }
+  let draftRedesigns = {}; // redesign_id -> bool
   let activeView = 'sky';
   let mode2D = false;
+  let groupByFile = false;
   let staticSky = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let highlightState = null;
   let searchTerm = '';
@@ -366,17 +427,37 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('show'), 2600);
   }
 
+  function inferAction(c) {
+    if (c.action && ACTION_META[c.action]) return c.action;
+    if (c.in_scope === false) return 'remove';
+    return c.carry ? 'freeze' : 'reduce';
+  }
+
   function syncDraftFromState() {
     for (const c of (state.capabilities || [])) {
-      if (!draftScope[c.id]) draftScope[c.id] = { in_scope: c.in_scope !== false, carry: !!c.carry };
+      if (!draftScope[c.id]) {
+        draftScope[c.id] = { action: inferAction(c), selected_option: c.selected_option || (c.options?.[0]?.id || '') };
+      }
+    }
+    for (const r of (state.redesigns || [])) {
+      if (draftRedesigns[r.id] === undefined) draftRedesigns[r.id] = !!r.selected;
     }
   }
 
   function buildGraph() {
     nodes = []; edges = [];
-    const groups = state.groups || [];
     const caps = state.capabilities || [];
     const capById = Object.fromEntries(caps.map(c => [c.id, c]));
+    let groups = state.groups || [];
+    if (groupByFile) {
+      const byFile = {};
+      for (const c of caps) {
+        const key = c.path || 'misc';
+        if (!byFile[key]) byFile[key] = { id: 'file:' + key, label: key.split('/').pop() || key, children: [] };
+        byFile[key].children.push(c.id);
+      }
+      groups = Object.values(byFile);
+    }
     nodes.push({ id: '__root__', kind: 'root', label: state.project || 'target', x: 0, y: 0, z: 0, r: 7, state: 'ready' });
     const gCount = Math.max(1, groups.length);
     groups.forEach((g, gi) => {
@@ -551,20 +632,25 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const ta = c.tokens_after == null ? c.tokens_before : c.tokens_after;
     const la = c.lines_after == null ? c.lines_before : c.lines_after;
     const st = STATE_META[c.state] || STATE_META.dim;
+    const act = ACTION_META[inferAction(c)] || ACTION_META.reduce;
+    const loc = c.hunks ? `${c.path}:${c.hunks}` : c.path;
     $('insTitle').textContent = c.name;
-    $('insPath').textContent = `${c.path} · ${c.category}`;
+    $('insPath').textContent = `${loc} · ${c.category}`;
     $('insGrid').innerHTML = `
-      <div class="ins-stat"><small>State</small><b style="color:${st.color}">${st.label}${c.gap ? ' · gap' : ''}</b></div>
+      <div class="ins-stat"><small>State / Action</small><b style="color:${st.color}">${st.label} · ${act.label}</b></div>
       <div class="ins-stat"><small>Checks</small><b>${c.checks?.passed || 0} / ${c.checks?.total || 0}</b></div>
       <div class="ins-stat"><small>Tokens</small><b>${fmt(c.tokens_before)} → ${fmt(ta)}</b></div>
       <div class="ins-stat"><small>Lines</small><b>${fmt(c.lines_before)} → ${fmt(la)}</b></div>`;
     const tags = [];
-    if (c.carry) tags.push(`<span class="tag blue">Kept (${esc(c.carry_reason || 'carry')})</span>`);
+    if (c.carry) tags.push(`<span class="tag blue">Frozen (${esc(c.carry_reason || 'carry')})</span>`);
     if (c.gap) tags.push('<span class="tag warn">Unverified gap</span>');
+    for (const r of (state.redesigns || []).filter(x => (x.capabilities || []).includes(c.id))) {
+      tags.push(`<span class="tag ${r.kind === 'tradeoff' ? 'warn' : 'ok'}">${r.selected ? '✓ ' : ''}${esc(r.title)}</span>`);
+    }
     for (const f of (c.flags || [])) tags.push(`<span class="tag">${esc(f)}</span>`);
     for (const s of (c.symbols || []).slice(0, 6)) tags.push(`<span class="tag">${esc(s)}</span>`);
     $('insTags').innerHTML = tags.join('');
-    $('insNotes').textContent = c.notes || '';
+    $('insNotes').textContent = c.notes || (c.description !== c.name ? c.description : '') || '';
     ins.classList.add('open');
   }
 
@@ -574,6 +660,8 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const pill = $('statusPill');
     const st = state.status || 'awaiting_scope';
     const pillMap = {
+      mapping: ['run', 'Mapping'],
+      redesign_prepass: ['run', 'Redesign Pre-Pass'],
       awaiting_scope: ['wait', 'Needs scope'],
       running: ['run', 'Running'],
       succeeded: ['ok', 'Succeeded'],
@@ -590,9 +678,10 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const el = sum.eligible_source || {};
     const all = sum.all_files || {};
     const chk = sum.checks || {};
+    const isCap = (state.capabilities || []).some(c => c.granularity === 'capability');
     $('factsBanner').innerHTML = `
       <div class="fact-chip ${el.token_cut_pct > 0 ? 'good' : ''}"><b>${el.token_cut_pct > 0 ? '−' + el.token_cut_pct + '%' : fmt(el.tokens_before)}</b><span>${el.token_cut_pct > 0 ? 'source tokens (' + fmt(el.tokens_before) + '→' + fmt(el.tokens_after) + ')' : 'eligible source tokens'}</span></div>
-      <div class="fact-chip"><b>${fmt(all.lines_before)}${all.lines_after !== all.lines_before ? '→' + fmt(all.lines_after) : ''}</b><span>total lines (${sum.total_capabilities || 0} files)</span></div>
+      <div class="fact-chip"><b>${fmt(all.lines_before)}${all.lines_after !== all.lines_before ? '→' + fmt(all.lines_after) : ''}</b><span>total lines (${sum.total_capabilities || 0} ${isCap ? 'capabilities' : 'files'})</span></div>
       <div class="fact-chip"><b>${chk.passed || 0}/${chk.total || 0}</b><span>frozen checks</span></div>`;
 
     $('sentenceText').textContent = state.sentence || '';
@@ -619,23 +708,64 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
   function renderScope() {
     syncDraftFromState();
     const caps = state.capabilities || [];
+    const redesigns = state.redesigns || [];
     const totalTok = caps.reduce((s, c) => s + (c.tokens_before || 0), 0);
-    let shrinkTok = 0, carryTok = 0, selCount = 0, carryCount = 0;
+    let redTok = 0, rdTok = 0, frzTok = 0, remTok = 0;
+    const cnt = { reduce: 0, redesign: 0, freeze: 0, remove: 0 };
     for (const c of caps) {
-      const d = draftScope[c.id];
-      if (!d?.in_scope) continue;
-      selCount++;
-      if (d.carry) { carryTok += (c.tokens_before || 0); carryCount++; }
-      else { shrinkTok += (c.tokens_before || 0); }
+      const act = draftScope[c.id]?.action || 'reduce';
+      cnt[act] = (cnt[act] || 0) + 1;
+      const t = c.tokens_before || 0;
+      if (act === 'reduce') redTok += t;
+      else if (act === 'redesign') rdTok += t;
+      else if (act === 'freeze') frzTok += t;
+      else remTok += t;
     }
-    const pShrink = totalTok ? (shrinkTok * 100 / totalTok) : 0;
-    const pCarry = totalTok ? (carryTok * 100 / totalTok) : 0;
-    $('mShrink').style.width = pShrink.toFixed(1) + '%';
-    $('mCarry').style.width = pCarry.toFixed(1) + '%';
+    const estRdCut = redesigns.reduce((s, r) => s + (draftRedesigns[r.id] ? (r.est_token_cut || 0) : 0), 0);
+    const pRed = totalTok ? (redTok * 100 / totalTok) : 0;
+    const pRd = totalTok ? (rdTok * 100 / totalTok) : 0;
+    const pFrz = totalTok ? (frzTok * 100 / totalTok) : 0;
+    const pRem = totalTok ? (remTok * 100 / totalTok) : 0;
+    $('mShrink').style.width = pRed.toFixed(1) + '%';
+    $('mRedesign').style.width = pRd.toFixed(1) + '%';
+    $('mCarry').style.width = pFrz.toFixed(1) + '%';
+    $('mRemove').style.width = pRem.toFixed(1) + '%';
     $('meterMeta').innerHTML = `
-      <span>Selected: <b>${selCount}/${caps.length}</b></span>
-      <span style="color:var(--green-11)">To shrink: <b>${fmt(shrinkTok)} tok (${pShrink.toFixed(1)}%)</b></span>
-      <span style="color:var(--blue-11)">Carried as original: <b>${fmt(carryTok)} tok (${carryCount} files)</b></span>`;
+      <span style="color:var(--green-11)">Reduce: <b>${cnt.reduce} (${fmt(redTok)} tok)</b></span>
+      <span style="color:#8ff2cc">Redesign: <b>${cnt.redesign} (${fmt(rdTok)} tok)</b></span>
+      <span style="color:var(--blue-11)">Freeze: <b>${cnt.freeze} (${fmt(frzTok)} tok)</b></span>
+      <span style="color:var(--red-11)">Remove: <b>${cnt.remove} (${fmt(remTok)} tok)</b></span>
+      ${estRdCut > 0 ? `<span style="color:var(--yellow-11)">Est. redesign cut: <b>−${fmt(estRdCut)} tok</b></span>` : ''}`;
+
+    // Highlight Direct Refactor when small/untested fast-path is recommended
+    const fast = !!state.summary?.fast_path_recommended;
+    const directBtn = $('btnDirectRefactor');
+    directBtn.classList.toggle('fast', fast);
+    directBtn.textContent = fast ? 'Direct Refactor (Fast path)' : 'Direct Refactor';
+
+    // Redesign Pre-Pass cards
+    const rdPanel = $('redesignPanel');
+    if (redesigns.length > 0) {
+      rdPanel.style.display = '';
+      $('redesignGrid').innerHTML = redesigns.map(r => {
+        const on = !!draftRedesigns[r.id];
+        const isTrade = r.kind === 'tradeoff';
+        return `<div class="rd-card ${isTrade ? 'tradeoff' : ''} ${on ? 'on' : ''}">
+          <div class="rd-hd">
+            <label><input type="checkbox" data-rd="${esc(r.id)}" ${on ? 'checked' : ''}><span>${esc(r.title)}</span></label>
+            <span class="tag ${isTrade ? 'warn' : 'ok'}">${isTrade ? 'Tradeoff' : 'Parity'}</span>
+          </div>
+          <div class="rd-meta">
+            <span class="tag ok">−${fmt(r.est_token_cut)} tok${r.est_line_cut ? ' · −' + fmt(r.est_line_cut) + 'L' : ''}</span>
+            <span class="tag">${esc(r.coverage_impact || 'Preserves coverage')}</span>
+          </div>
+          <p class="rd-desc">${esc(r.approach)}</p>
+          <p class="rd-trade"><strong>Tradeoff:</strong> ${esc(r.tradeoff || 'None')}</p>
+        </div>`;
+      }).join('');
+    } else {
+      rdPanel.style.display = 'none';
+    }
 
     const capById = Object.fromEntries(caps.map(c => [c.id, c]));
     $('scopeGroups').innerHTML = (state.groups || []).map(g => {
@@ -643,17 +773,29 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
       const gTok = kids.reduce((s, c) => s + (c.tokens_before || 0), 0);
       const rows = kids.map(c => {
         const d = draftScope[c.id];
-        const rowCls = !d.in_scope ? 'dropped' : (d.carry ? 'carried' : '');
+        const act = d.action || 'reduce';
+        const rowCls = act === 'remove' ? 'dropped' : (act === 'freeze' ? 'carried' : (act === 'redesign' ? 'act-redesign' : ''));
+        const loc = c.hunks ? `${c.path}:${c.hunks}` : c.path;
         const flagHtml = (c.flags || []).slice(0, 2).map(f => `<span class="tag">${esc(f)}</span>`).join('');
+        const optsHtml = (act === 'redesign' && (c.options || []).length > 0)
+          ? `<div class="cap-opts">${c.options.map(o => `<button class="opt-pill ${d.selected_option === o.id ? 'on' : ''}" data-opt-cap="${c.id}" data-opt-id="${esc(o.id)}">${esc(o.label)}${o.est_token_cut ? ' (−' + fmt(o.est_token_cut) + ' tok)' : ''}</button>`).join('')}</div>`
+          : '';
+        const descHtml = (c.description && c.description !== c.name && !c.description.endsWith('file at ' + c.path))
+          ? `<span class="cap-desc">${esc(c.description)}</span>` : '';
         return `<div class="cap-row ${rowCls}">
-          <input type="checkbox" data-chk="${c.id}" ${d.in_scope ? 'checked' : ''} ${c.locked ? 'disabled' : ''}>
-          <div class="cap-name"><strong>${esc(c.name)}</strong><span>${esc(c.path)}</span></div>
-          <div class="hide-sm">${flagHtml}</div>
-          <span class="tag">${fmt(c.tokens_before)} tok · ${fmt(c.lines_before)}L</span>
-          <button class="k-btn ${d.carry ? 'on' : ''}" data-carry="${c.id}" title="Keep original byte-for-byte">◆ ${d.carry ? 'Kept' : 'Keep'}</button>
+          <div class="cap-name">
+            <strong>${esc(c.name)}</strong>
+            ${descHtml}
+            <span class="cap-loc">${esc(loc)}</span>
+            ${optsHtml}
+          </div>
+          <div class="hide-sm" style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">${flagHtml}<span class="tag">${fmt(c.tokens_before)} tok · ${fmt(c.lines_before)}L</span></div>
+          <div class="act-seg" role="group" aria-label="Action for ${esc(c.name)}">
+            ${['reduce', 'redesign', 'freeze', 'remove'].map(a => `<button class="act-btn ${act === a ? 'on-' + a : ''}" data-act-cap="${c.id}" data-act="${a}" ${c.locked ? 'disabled' : ''}>${ACTION_META[a].label}</button>`).join('')}
+          </div>
         </div>`;
       }).join('');
-      return `<div class="group-box"><div class="group-hd"><span>${esc(g.label)}</span><small>${kids.length} files · ${fmt(gTok)} tok</small></div>${rows}</div>`;
+      return `<div class="group-box"><div class="group-hd"><span>${esc(g.label)}</span><small>${kids.length} capabilities · ${fmt(gTok)} tok</small></div>${rows}</div>`;
     }).join('');
   }
 
@@ -683,19 +825,38 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
       <div class="card"><div class="eyebrow">All files (incl. tests &amp; carried)</div><div class="big">${all.token_cut_pct > 0 ? '−' + all.token_cut_pct + '%' : fmt(all.tokens_before)}</div><div class="detail">${fmt(all.tokens_before)} → ${fmt(all.tokens_after)} tok · ${fmt(all.lines_before)} → ${fmt(all.lines_after)} L</div></div>
       <div class="card"><div class="eyebrow">Frozen behavior checks</div><div class="big ${chk.failed ? '' : 'good'}">${chk.passed || 0} / ${chk.total || 0}</div><div class="detail">${chk.failed || 0} failed · ${sum.gap_count || 0} unverified gaps · tokenizer: ${esc(state.tokenizer || 'heuristic')}</div></div>`;
 
+    const rds = state.redesigns || [];
+    const rPanel = $('reportRedesignPanel');
+    if (rds.length > 0) {
+      rPanel.style.display = '';
+      $('redesignTable').innerHTML = `<thead><tr><th>Redesign Proposal</th><th>Type</th><th>Decision</th><th class="num">Est. Cut</th><th>Tradeoff</th></tr></thead><tbody>` +
+        rds.map(r => `<tr>
+          <td><strong>${esc(r.title)}</strong><div style="font-size:12px;color:var(--ink-3)">${esc(r.approach)}</div></td>
+          <td><span class="tag ${r.kind === 'tradeoff' ? 'warn' : 'ok'}">${r.kind === 'tradeoff' ? 'Tradeoff' : 'Parity'}</span></td>
+          <td><span class="tag ${r.selected ? 'ok' : ''}">${r.selected ? 'Approved' : 'Skipped'}</span></td>
+          <td class="num">−${fmt(r.est_token_cut)} tok</td>
+          <td style="font-size:12px;color:var(--ink-2)">${esc(r.tradeoff || 'None')}</td>
+        </tr>`).join('') + '</tbody>';
+    } else {
+      rPanel.style.display = 'none';
+    }
+
     const byCat = sum.by_category || {};
-    $('catTable').innerHTML = `<thead><tr><th>Category</th><th class="num">Files</th><th class="num">Lines</th><th class="num">Tokens</th><th class="num">Token cut</th></tr></thead><tbody>` +
+    $('catTable').innerHTML = `<thead><tr><th>Category</th><th class="num">Items</th><th class="num">Lines</th><th class="num">Tokens</th><th class="num">Token cut</th></tr></thead><tbody>` +
       Object.entries(byCat).map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td class="num">${v.files}</td><td class="num">${fmt(v.lines_before)} → ${fmt(v.lines_after)}</td><td class="num">${fmt(v.tokens_before)} → ${fmt(v.tokens_after)}</td><td class="num">${pct(v.tokens_before, v.tokens_after)}</td></tr>`).join('') + '</tbody>';
 
     const q = searchTerm.trim().toLowerCase();
-    const caps = (state.capabilities || []).filter(c => !q || (c.name + ' ' + c.path + ' ' + c.category).toLowerCase().includes(q));
-    $('capTable').innerHTML = `<thead><tr><th>Capability / File</th><th>State</th><th class="num">Lines</th><th class="num">Tokens</th><th class="num">Checks</th><th>Notes</th></tr></thead><tbody>` +
+    const caps = (state.capabilities || []).filter(c => !q || (c.name + ' ' + c.path + ' ' + c.description + ' ' + c.category).toLowerCase().includes(q));
+    $('capTable').innerHTML = `<thead><tr><th>Capability</th><th>Action</th><th>State</th><th class="num">Lines</th><th class="num">Tokens</th><th class="num">Checks</th><th>Notes</th></tr></thead><tbody>` +
       caps.map(c => {
         const st = STATE_META[c.state] || STATE_META.dim;
+        const act = ACTION_META[inferAction(c)] || ACTION_META.reduce;
         const ta = c.tokens_after == null ? c.tokens_before : c.tokens_after;
         const la = c.lines_after == null ? c.lines_before : c.lines_after;
+        const loc = c.hunks ? `${c.path}:${c.hunks}` : c.path;
         return `<tr>
-          <td><strong>${esc(c.name)}</strong><div style="font-family:var(--mono);font-size:11px;color:var(--ink-3)">${esc(c.path)}</div></td>
+          <td><strong>${esc(c.name)}</strong><div style="font-family:var(--mono);font-size:11px;color:var(--ink-3)">${esc(loc)}</div></td>
+          <td><span class="tag ${act.cls}">${act.label}</span></td>
           <td><span class="tag" style="color:${st.color}">${st.label}${c.gap ? ' · gap' : ''}</span></td>
           <td class="num">${fmt(c.lines_before)} → ${fmt(la)}</td>
           <td class="num">${fmt(c.tokens_before)} → ${fmt(ta)}</td>
@@ -717,7 +878,14 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const decision = {
       mode,
       submitted_at: new Date().toISOString(),
-      capabilities: Object.entries(draftScope).map(([id, v]) => ({ id, in_scope: v.in_scope, carry: v.carry })),
+      selected_redesigns: Object.entries(draftRedesigns).filter(([, v]) => v).map(([id]) => id),
+      capabilities: Object.entries(draftScope).map(([id, v]) => ({
+        id,
+        action: v.action,
+        selected_option: v.selected_option || '',
+        in_scope: v.action !== 'remove',
+        carry: v.action === 'freeze',
+      })),
     };
     if (LIVE) {
       const res = await fetch(`/api/scope?token=${encodeURIComponent(LIVE.token)}`, {
@@ -726,7 +894,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
       if (res.ok) {
         state = await res.json();
         renderAll();
-        toast(mode === 'audit_only' ? 'Audit mode saved.' : 'Scope submitted — starting shrink.');
+        toast(mode === 'audit_only' ? 'Audit saved.' : `Scope submitted (${mode}) — starting.`);
         switchView('sky');
         return;
       }
@@ -746,6 +914,12 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
   // Event wiring
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
   $('searchBox').addEventListener('input', e => { searchTerm = e.target.value; renderReport(); drawSky(); });
+  $('btnGroupMode').addEventListener('click', () => {
+    groupByFile = !groupByFile;
+    $('btnGroupMode').classList.toggle('on', groupByFile);
+    $('btnGroupMode').textContent = groupByFile ? 'By Capability' : 'By File';
+    buildGraph(); drawSky();
+  });
   $('btnDim').addEventListener('click', () => { mode2D = !mode2D; $('btnDim').classList.toggle('on', mode2D); drawSky(); });
   $('btnStatic').addEventListener('click', () => { staticSky = !staticSky; $('btnStatic').classList.toggle('on', staticSky); });
   $('btnReset').addEventListener('click', () => { yaw = 0.4; pitch = 0.28; zoom = 1; highlightState = null; selectedId = null; $('inspector').classList.remove('open'); renderChrome(); drawSky(); });
@@ -755,24 +929,50 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     highlightState = highlightState === b.dataset.leg ? null : b.dataset.leg;
     renderChrome(); drawSky();
   });
-  $('scopeGroups').addEventListener('change', e => {
-    const id = e.target.dataset.chk; if (!id) return;
-    draftScope[id].in_scope = e.target.checked; renderScope();
+  $('redesignGrid').addEventListener('change', e => {
+    const id = e.target.dataset.rd; if (!id) return;
+    draftRedesigns[id] = e.target.checked;
+    const rd = (state.redesigns || []).find(r => r.id === id);
+    if (rd) {
+      for (const cid of (rd.capabilities || [])) {
+        if (!draftScope[cid]) continue;
+        if (e.target.checked && draftScope[cid].action === 'reduce') draftScope[cid].action = 'redesign';
+        else if (!e.target.checked && draftScope[cid].action === 'redesign') draftScope[cid].action = 'reduce';
+      }
+    }
+    renderScope();
   });
   $('scopeGroups').addEventListener('click', e => {
-    const b = e.target.closest('[data-carry]'); if (!b) return;
-    const id = b.dataset.carry; draftScope[id].carry = !draftScope[id].carry; renderScope();
+    const ab = e.target.closest('[data-act-cap]');
+    if (ab) {
+      const id = ab.dataset.actCap, act = ab.dataset.act;
+      if (draftScope[id]) { draftScope[id].action = act; renderScope(); }
+      return;
+    }
+    const ob = e.target.closest('[data-opt-cap]');
+    if (ob) {
+      const id = ob.dataset.optCap, opt = ob.dataset.optId;
+      if (draftScope[id]) { draftScope[id].selected_option = opt; renderScope(); }
+    }
   });
   $('preCore').addEventListener('click', () => {
-    for (const c of (state.capabilities || [])) draftScope[c.id] = { in_scope: true, carry: c.category !== 'source' };
+    for (const c of (state.capabilities || [])) draftScope[c.id] = { action: c.category === 'source' ? 'reduce' : 'freeze', selected_option: draftScope[c.id]?.selected_option || '' };
     renderScope();
   });
-  $('preAll').addEventListener('click', () => {
-    for (const c of (state.capabilities || [])) draftScope[c.id] = { in_scope: true, carry: c.category === 'generated' };
+  $('preRedesign').addEventListener('click', () => {
+    for (const r of (state.redesigns || [])) {
+      draftRedesigns[r.id] = !!r.recommended;
+      if (r.recommended) {
+        for (const cid of (r.capabilities || [])) {
+          if (draftScope[cid] && draftScope[cid].action !== 'remove') draftScope[cid].action = 'redesign';
+        }
+      }
+    }
     renderScope();
   });
-  $('preReset').addEventListener('click', () => { draftScope = {}; renderScope(); });
-  $('btnSubmitScope').addEventListener('click', () => submitScope('shrink'));
+  $('preReset').addEventListener('click', () => { draftScope = {}; draftRedesigns = {}; renderScope(); });
+  $('btnSubmitScope').addEventListener('click', () => submitScope('cleanroom'));
+  $('btnDirectRefactor').addEventListener('click', () => submitScope('direct'));
   $('btnAuditOnly').addEventListener('click', () => submitScope('audit_only'));
   $('btnDownloadJson').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
