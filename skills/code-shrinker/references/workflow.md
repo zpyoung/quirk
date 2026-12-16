@@ -69,10 +69,15 @@ python3 "$S/dashboard.py" export \
 
 Before freezing a single test, spend one deliberate pass thinking from first principles: **what architectural redesigns would dramatically cut tokens without losing functionality or coverage?**
 
+**Do not anchor on the files already in the diff.** Run a mandatory **cross-boundary seam check** before writing proposals:
+- Inspect adjacent layers that own the same domain rules (backend routes/validators, shared hooks/utilities, schemas, sibling services).
+- Ask: *"Does any capability mirror rules owned by an adjacent layer where adding a thin seam outside the diff (e.g., a thin `POST /validate` route, a shared hook, or a reusable validator) deletes both new **and pre-existing** duplication without sacrificing UX?"*
+- If a cross-boundary seam exists, surface it alongside in-diff options at the Scope Gate—never present a false binary between "keep duplicated code" and "degrade UX" when a thin seam gives both. Note any merge-order or sibling-file impact in `cons`.
+
 Classify every concrete proposal as either:
 
 - **`parity` (Zero-tradeoff redesign):** Preserves 100% of external behavior and test coverage (e.g., unifying two parallel panels into one shared hook; replacing custom charts/primitives with an already-installed library; collapsing per-service test harnesses into one parametrized suite; data-driving repetitive renderers).
-- **`tradeoff` (Architectural / scope shift):** Unlocks deeper cuts by moving *where* or *how* a behavior executes or dropping dead/redundant layers (e.g., removing a client-side validation mirror and letting the existing backend endpoint validate; adding a thin `POST /validate` endpoint to eliminate duplicated JS validators; switching N redundant lockfiles to one shared workspace lockfile; dropping an unreferenced legacy template).
+- **`tradeoff` (Architectural / cross-boundary shift):** Unlocks deeper cuts by moving *where* or *how* a behavior executes, adding a thin seam in an adjacent layer to delete duplicated logic (new + pre-existing), switching N redundant lockfiles to one shared workspace lockfile, or dropping dead layers.
 
 For each proposal, record `id`, `title`, `kind`, `capabilities`, `est_token_cut`, `est_line_cut`, `approach` (1 crisp scannable sentence), `pros` (2–3 short bullets), `cons` (short bullets or `[]`), `coverage_impact` (short 1-line phrase), and `recommended` via `shrink_state.py set-redesigns`. Keep descriptions scannable—avoid multi-sentence walls of text.
 
@@ -86,7 +91,7 @@ For each proposal, record `id`, `title`, `kind`, `capabilities`, `est_token_cut`
    - Approved Redesign Pre-Pass proposals (`selected_redesigns`).
    - Execution mode:
      - **Clean-Room Shrink** (`cleanroom`): full firewalled Pass 1 + Pass 2 workflow.
-     - **Direct Refactor** (`direct`): **recommended fast-path** when `summary.fast_path_recommended` is true (<300 eligible source lines and 0 existing tests)—skips building an oversized scratch harness when targeted refactoring + approved redesigns deliver the main cut cleanly.
+     - **Direct Refactor** (`direct`): automatically promoted to the primary CTA (`Direct Refactor (Recommended)`) when `summary.fast_path_recommended` is true (≤300 eligible source lines and 0 existing tests)—skips building an oversized scratch harness when targeted refactoring + approved redesigns deliver the main cut cleanly.
      - **Stop at Audit** (`audit_only`): export the audit & redesign report without touching code.
 
 ## Stage 4 — Freeze Checks & Knock-Out Verification
@@ -123,7 +128,7 @@ For each proposal, record `id`, `title`, `kind`, `capabilities`, `est_token_cut`
 1. Confirm all frozen checks, syntax/type checks, and repo formatters pass **after the last edit** (`quirk:verification-before-completion`).
 2. Save a clean unified patch (`git diff <base> > /tmp/code-shrinker/<slug>/shrunk.patch`).
 3. Export the self-contained offline report via `dashboard.py export` to `.quirk/html/code-shrinker-<slug>.html`.
-4. Deliver a concise summary: eligible-source token cut, all-files line cut, approved redesigns, Pass 1 → Pass 2 progression, verification commands run, and paths to the HTML report and patch. Ask before applying the patch to the user's branch or opening an MR.
+4. Deliver a concise summary: eligible-source token cut, baseline vs. repo-wide net delta (`+added / −deleted`, including outside-baseline sibling/test files from `extra_files`), approved redesigns, pass progression, verification commands run, and paths to the HTML report and patch. Ask before applying the patch to the user's branch or opening an MR.
 
 ## Calibration & Realistic Expectations
 

@@ -351,6 +351,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
             <div class="seg-remove" id="mRemove" style="width:0%"></div>
           </div>
           <div class="meter-meta" id="meterMeta"></div>
+          <div class="sub" id="fastPathNote" style="display:none;margin:8px 0 0;font-size:12px;color:var(--green-11)"></div>
         </div>
         <div class="panel" id="redesignPanel" style="display:none">
           <h3>Redesign Pre-Pass Proposals</h3>
@@ -390,6 +391,11 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
             <button class="btn" id="btnDownloadJson">Download JSON</button>
           </div>
           <div class="tbl-wrap"><table id="catTable"></table></div>
+        </div>
+        <div class="panel" id="reportExtraPanel" style="display:none">
+          <h3>Outside-baseline sibling &amp; test files</h3>
+          <p class="sub" style="margin-bottom:8px">Files added or modified outside the original target diff (e.g., cross-boundary backend seams or new test suites).</p>
+          <div class="tbl-wrap"><table id="extraTable"></table></div>
         </div>
         <div class="panel">
           <h3>Capabilities &amp; functionality</h3>
@@ -739,10 +745,15 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const el = sum.eligible_source || {};
     const all = sum.all_files || {};
     const chk = sum.checks || {};
+    const net = sum.net_repo_delta || null;
     const isCap = (state.capabilities || []).some(c => c.granularity === 'capability');
+    const netChip = (net && (net.lines_deleted > 0 || net.extra_files_count > 0))
+      ? `<div class="fact-chip ${net.net_cut_pct > 0 ? 'good' : ''}"><b>${net.lines_net >= 0 ? '+' : '−'}${fmt(Math.abs(net.lines_net))}L</b><span>repo net (+${fmt(net.lines_added)}/−${fmt(net.lines_deleted)} · ${net.net_cut_pct >= 0 ? '−' + net.net_cut_pct + '%' : '+' + Math.abs(net.net_cut_pct) + '%'})</span></div>`
+      : '';
     $('factsBanner').innerHTML = `
       <div class="fact-chip ${el.token_cut_pct > 0 ? 'good' : ''}"><b>${el.token_cut_pct > 0 ? '−' + el.token_cut_pct + '%' : fmt(el.tokens_before)}</b><span>${el.token_cut_pct > 0 ? 'source tokens (' + fmt(el.tokens_before) + '→' + fmt(el.tokens_after) + ')' : 'eligible source tokens'}</span></div>
-      <div class="fact-chip"><b>${fmt(all.lines_before)}${all.lines_after !== all.lines_before ? '→' + fmt(all.lines_after) : ''}</b><span>total lines (${sum.total_capabilities || 0} ${isCap ? 'capabilities' : 'files'})</span></div>
+      <div class="fact-chip"><b>${fmt(all.lines_before)}${all.lines_after !== all.lines_before ? '→' + fmt(all.lines_after) : ''}</b><span>baseline lines (${sum.total_capabilities || 0} ${isCap ? 'capabilities' : 'files'})</span></div>
+      ${netChip}
       <div class="fact-chip"><b>${chk.passed || 0}/${chk.total || 0}</b><span>frozen checks</span></div>`;
 
     $('sentenceText').textContent = state.sentence || '';
@@ -798,11 +809,21 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
       <span style="color:var(--red-11)">Remove: <b>${cnt.remove} (${fmt(remTok)} tok)</b></span>
       ${estRdCut > 0 ? `<span style="color:var(--yellow-11)">Est. redesign cut: <b>−${fmt(estRdCut)} tok</b></span>` : ''}`;
 
-    // Highlight Direct Refactor when small/untested fast-path is recommended
+    // Promote Direct Refactor to primary CTA when small/untested fast-path is recommended
     const fast = !!state.summary?.fast_path_recommended;
     const directBtn = $('btnDirectRefactor');
-    directBtn.classList.toggle('fast', fast);
-    directBtn.textContent = fast ? 'Direct Refactor (Fast path)' : 'Direct Refactor';
+    const cleanBtn = $('btnSubmitScope');
+    directBtn.classList.toggle('primary', fast);
+    directBtn.classList.remove('fast');
+    cleanBtn.classList.toggle('primary', !fast);
+    directBtn.textContent = fast ? 'Direct Refactor (Recommended)' : 'Direct Refactor';
+    const fpNote = $('fastPathNote');
+    if (fast) {
+      fpNote.style.display = '';
+      fpNote.textContent = 'Fast path recommended: ≤300 eligible source lines with 0 existing tests — Direct Refactor applies approved redesigns and reductions without building a heavy scratch harness.';
+    } else {
+      fpNote.style.display = 'none';
+    }
 
     function renderProsCons(r) {
       const pros = Array.isArray(r.pros) ? r.pros.filter(Boolean) : [];
@@ -887,11 +908,14 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const el = state.summary?.eligible_source || {};
     $('passCards').innerHTML = (passes.length ? passes : [
       { label: 'Current baseline', tokens: el.tokens_before, lines: el.lines_before, tests: `${state.summary?.checks?.passed || 0}/${state.summary?.checks?.total || 0}` }
-    ]).map(p => `<div class="card">
+    ]).map(p => {
+      const netTxt = p.lines_net != null ? ` · repo net ${p.lines_net >= 0 ? '+' : '−'}${fmt(Math.abs(p.lines_net))}L` : '';
+      return `<div class="card">
       <div class="eyebrow">${esc(p.label)}</div>
       <div class="big ${p.cut_pct > 0 ? 'good' : ''}">${p.cut_pct ? '−' + p.cut_pct + '%' : fmt(p.tokens) + ' tok'}</div>
-      <div class="detail">${fmt(p.tokens)} tok · ${fmt(p.lines)} lines · checks ${esc(p.tests || '—')}</div>
-    </div>`).join('');
+      <div class="detail">${fmt(p.tokens)} tok · ${fmt(p.lines)} baseline lines${netTxt} · checks ${esc(p.tests || '—')}</div>
+    </div>`;
+    }).join('');
 
     $('activityList').innerHTML = [...(state.activity || [])].reverse().map(a =>
       `<li><time>${esc((a.at || '').replace('T', ' ').replace('Z', ''))}</time><span class="tag">0${a.stage || 1}</span><span>${esc(a.text)}</span></li>`
@@ -903,9 +927,14 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const el = sum.eligible_source || {};
     const all = sum.all_files || {};
     const chk = sum.checks || {};
+    const net = sum.net_repo_delta || null;
+    const netCard = net
+      ? `<div class="card"><div class="eyebrow">Repo-wide net delta</div><div class="big ${net.net_cut_pct > 0 ? 'good' : ''}">${net.lines_net >= 0 ? '+' : '−'}${fmt(Math.abs(net.lines_net))}L</div><div class="detail">+${fmt(net.lines_added)} / −${fmt(net.lines_deleted)} (from +${fmt(net.baseline_lines_net)}L · ${net.net_cut_pct >= 0 ? '−' + net.net_cut_pct + '%' : '+' + Math.abs(net.net_cut_pct) + '%'}) · source net ${net.source_lines_net >= 0 ? '+' : '−'}${fmt(Math.abs(net.source_lines_net))}L${net.test_lines_added ? ' · +' + fmt(net.test_lines_added) + 'L new tests' : ''}</div></div>`
+      : '';
     $('reportCards').innerHTML = `
       <div class="card"><div class="eyebrow">Eligible source tokens</div><div class="big ${el.token_cut_pct > 0 ? 'good' : ''}">${el.token_cut_pct > 0 ? '−' + el.token_cut_pct + '%' : fmt(el.tokens_before)}</div><div class="detail">${fmt(el.tokens_before)} → ${fmt(el.tokens_after)} tok (${fmt(el.lines_before)} → ${fmt(el.lines_after)} L)</div></div>
-      <div class="card"><div class="eyebrow">All files (incl. tests &amp; carried)</div><div class="big">${all.token_cut_pct > 0 ? '−' + all.token_cut_pct + '%' : fmt(all.tokens_before)}</div><div class="detail">${fmt(all.tokens_before)} → ${fmt(all.tokens_after)} tok · ${fmt(all.lines_before)} → ${fmt(all.lines_after)} L</div></div>
+      <div class="card"><div class="eyebrow">Baseline files (incl. tests &amp; carried)</div><div class="big">${all.token_cut_pct > 0 ? '−' + all.token_cut_pct + '%' : fmt(all.tokens_before)}</div><div class="detail">${fmt(all.tokens_before)} → ${fmt(all.tokens_after)} tok · ${fmt(all.lines_before)} → ${fmt(all.lines_after)} L</div></div>
+      ${netCard}
       <div class="card"><div class="eyebrow">Frozen behavior checks</div><div class="big ${chk.failed ? '' : 'good'}">${chk.passed || 0} / ${chk.total || 0}</div><div class="detail">${chk.failed || 0} failed · ${sum.gap_count || 0} unverified gaps · tokenizer: ${esc(state.tokenizer || 'heuristic')}</div></div>`;
 
     const rds = state.redesigns || [];
@@ -934,6 +963,26 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const byCat = sum.by_category || {};
     $('catTable').innerHTML = `<thead><tr><th>Category</th><th class="num">Items</th><th class="num">Lines</th><th class="num">Tokens</th><th class="num">Token cut</th></tr></thead><tbody>` +
       Object.entries(byCat).map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td class="num">${v.files}</td><td class="num">${fmt(v.lines_before)} → ${fmt(v.lines_after)}</td><td class="num">${fmt(v.tokens_before)} → ${fmt(v.tokens_after)}</td><td class="num">${pct(v.tokens_before, v.tokens_after)}</td></tr>`).join('') + '</tbody>';
+
+    const extras = state.extra_files || [];
+    const exPanel = $('reportExtraPanel');
+    if (extras.length > 0) {
+      exPanel.style.display = '';
+      $('extraTable').innerHTML = `<thead><tr><th>File</th><th>Category</th><th class="num">+Added / −Deleted</th><th class="num">Net Lines</th><th class="num">Net Tokens</th></tr></thead><tbody>` +
+        extras.map(f => {
+          const lnSign = f.lines_net >= 0 ? '+' : '−';
+          const tokSign = f.tokens_net >= 0 ? '+' : '−';
+          return `<tr>
+            <td style="font-family:var(--mono);font-size:12px">${esc(f.path)}</td>
+            <td><span class="tag">${esc(f.category || 'source')}</span></td>
+            <td class="num">+${fmt(f.lines_added)} / −${fmt(f.lines_deleted)}</td>
+            <td class="num">${lnSign}${fmt(Math.abs(f.lines_net))}L</td>
+            <td class="num">${tokSign}${fmt(Math.abs(f.tokens_net))}</td>
+          </tr>`;
+        }).join('') + '</tbody>';
+    } else {
+      exPanel.style.display = 'none';
+    }
 
     const q = searchTerm.trim().toLowerCase();
     const caps = (state.capabilities || []).filter(c => !q || (c.name + ' ' + c.path + ' ' + c.description + ' ' + c.category).toLowerCase().includes(q));

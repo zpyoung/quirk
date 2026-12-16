@@ -653,6 +653,8 @@ def build_initial_state(
         "scope_submitted": False,
         "scope_decision": None,
         "file_baseline": file_baseline,
+        "extra_files": [],
+        "repo_delta": None,
         "redesigns": [],
         "groups": list(groups_map.values()),
         "capabilities": capabilities,
@@ -756,6 +758,7 @@ def recompute_summary(doc: dict[str, Any]) -> dict[str, Any]:
             "lines_after": tot_la,
             "line_cut_pct": pct_cut(tot_lb, tot_la),
         },
+        "net_repo_delta": doc.get("repo_delta"),
         "by_category": dict(by_cat),
     }
     doc["updated_at"] = _utc_now()
@@ -1014,27 +1017,48 @@ def cmd_remeasure(args: argparse.Namespace) -> int:
     kind = target.get("kind", "working")
     base_ref = target.get("base") or "HEAD"
 
-    file_after: dict[str, dict[str, int]] = {}
+    file_after: dict[str, dict[str, Any]] = {}
     if kind in {"range", "mr", "pr"} and base_ref:
         patch_text = _git(worktree, "diff", base_ref)
         for f in parse_unified_diff(patch_text):
             rel = f["path"]
             added_text = "\n".join(f["added"])
+            deleted_text = "\n".join(f["deleted"])
             cur_file = worktree / rel
             cur_text = cur_file.read_text(errors="ignore") if cur_file.is_file() else ""
             prev_text = _git_file_text(worktree, base_ref, f["old_path"] or rel)
             add_tok = count_text_tokens(added_text, backend)
+            del_tok = count_text_tokens(deleted_text, backend)
             net_tok = count_text_tokens(cur_text, backend) - count_text_tokens(prev_text, backend)
-            file_after[rel] = {"tokens": max(add_tok, max(0, net_tok)), "lines": len(f["added"])}
+            add_ln = len(f["added"])
+            del_ln = len(f["deleted"])
+            file_after[rel] = {
+                "tokens": max(add_tok, max(0, net_tok)),
+                "tokens_added": add_tok,
+                "tokens_deleted": del_tok,
+                "tokens_net": net_tok,
+                "lines": add_ln,
+                "lines_deleted": del_ln,
+                "lines_net": add_ln - del_ln,
+                "category": classify_path(rel),
+            }
         # Include untracked new files inside worktree
         for rel in _git(worktree, "ls-files", "--others", "--exclude-standard").splitlines():
             if not rel or rel in file_after:
                 continue
             full = worktree / rel
             if full.is_file() and full.suffix.lower() not in BINARY_EXTS:
+                tok = count_file_tokens(full, backend)
+                ln = len(full.read_text(errors="ignore").splitlines())
                 file_after[rel] = {
-                    "tokens": count_file_tokens(full, backend),
-                    "lines": len(full.read_text(errors="ignore").splitlines()),
+                    "tokens": tok,
+                    "tokens_added": tok,
+                    "tokens_deleted": 0,
+                    "tokens_net": tok,
+                    "lines": ln,
+                    "lines_deleted": 0,
+                    "lines_net": ln,
+                    "category": classify_path(rel),
                 }
     else:
         tracked = {c.get("path") for c in doc.get("capabilities", []) if c.get("path")}
@@ -1042,12 +1066,29 @@ def cmd_remeasure(args: argparse.Namespace) -> int:
         for rel in sorted(tracked):
             full = worktree / rel
             if full.is_file() and full.suffix.lower() not in BINARY_EXTS:
+                tok = count_file_tokens(full, backend)
+                ln = len(full.read_text(errors="ignore").splitlines())
                 file_after[rel] = {
-                    "tokens": count_file_tokens(full, backend),
-                    "lines": len(full.read_text(errors="ignore").splitlines()),
+                    "tokens": tok,
+                    "tokens_added": tok,
+                    "tokens_deleted": 0,
+                    "tokens_net": tok,
+                    "lines": ln,
+                    "lines_deleted": 0,
+                    "lines_net": ln,
+                    "category": classify_path(rel),
                 }
             else:
-                file_after[rel] = {"tokens": 0, "lines": 0}
+                file_after[rel] = {
+                    "tokens": 0,
+                    "tokens_added": 0,
+                    "tokens_deleted": 0,
+                    "tokens_net": 0,
+                    "lines": 0,
+                    "lines_deleted": 0,
+                    "lines_net": 0,
+                    "category": classify_path(rel),
+                }
 
     cap_override: dict[str, dict[str, int]] = {}
     if args.cap_metrics:
@@ -1117,25 +1158,73 @@ def cmd_remeasure(args: argparse.Namespace) -> int:
             if c.get("in_scope", True) and not c.get("carry"):
                 c["state"] = args.cap_state
 
+    baseline_paths = set(caps_by_path.keys()) | {f.get("path") for f in doc.get("file_baseline", []) if f.get("path")}
+    extra_files: list[dict[str, Any]] = []
+    for rel in sorted(file_after):
+        if rel not in baseline_paths:
+            m = file_after[rel]
+            extra_files.append({
+                "path": rel,
+                "category": m.get("category", classify_path(rel)),
+                "lines_added": int(m.get("lines", 0)),
+                "lines_deleted": int(m.get("lines_deleted", 0)),
+                "lines_net": int(m.get("lines_net", 0)),
+                "tokens_added": int(m.get("tokens_added", m.get("tokens", 0))),
+                "tokens_deleted": int(m.get("tokens_deleted", 0)),
+                "tokens_net": int(m.get("tokens_net", m.get("tokens", 0))),
+            })
+    doc["extra_files"] = extra_files
+
+    if kind in {"range", "mr", "pr"}:
+        base_net = sum(int(f.get("lines_before", 0)) - int(f.get("deleted_lines", 0)) for f in doc.get("file_baseline", []))
+        if base_net == 0 and not doc.get("file_baseline"):
+            base_net = sum(int(c.get("lines_before", 0)) - int(c.get("deleted_lines", 0)) for c in doc.get("capabilities", []))
+        tot_add = sum(int(m.get("lines", 0)) for m in file_after.values())
+        tot_del = sum(int(m.get("lines_deleted", 0)) for m in file_after.values())
+        tot_net = tot_add - tot_del
+        src_net = sum(int(m.get("lines_net", 0)) for m in file_after.values() if m.get("category") in {"source", "config"})
+        test_add = sum(int(m.get("lines", 0)) for m in file_after.values() if m.get("category") == "test")
+        net_cut_pct = round(100.0 * (base_net - tot_net) / base_net, 1) if base_net > 0 else 0.0
+        doc["repo_delta"] = {
+            "baseline_lines_net": base_net,
+            "lines_added": tot_add,
+            "lines_deleted": tot_del,
+            "lines_net": tot_net,
+            "source_lines_net": src_net,
+            "test_lines_added": test_add,
+            "net_cut_pct": net_cut_pct,
+            "extra_files_count": len(extra_files),
+        }
+
     recompute_summary(doc)
     el = doc["summary"]["eligible_source"]
+    rd = doc.get("repo_delta")
     if args.pass_label:
-        doc.setdefault("passes", []).append({
+        pass_entry: dict[str, Any] = {
             "label": args.pass_label,
             "tokens": el["tokens_after"],
             "lines": el["lines_after"],
             "cut_pct": el["token_cut_pct"],
             "tests": args.tests or f"{doc['summary']['checks']['passed']}/{doc['summary']['checks']['total']}",
             "at": _utc_now(),
-        })
+        }
+        if rd:
+            pass_entry["lines_net"] = rd["lines_net"]
+            pass_entry["source_lines_net"] = rd["source_lines_net"]
+            pass_entry["extra_files_count"] = rd["extra_files_count"]
+        doc.setdefault("passes", []).append(pass_entry)
+        net_note = ""
+        if rd and (rd["lines_deleted"] > 0 or rd["extra_files_count"] > 0):
+            sign = "+" if rd["lines_net"] >= 0 else ""
+            net_note = f"; repo net {sign}{rd['lines_net']}L ({rd['net_cut_pct']}% net cut, {rd['extra_files_count']} sibling/test files)"
         doc.setdefault("activity", []).append({
             "at": _utc_now(),
             "stage": doc.get("stage", 5),
             "kind": "ok",
-            "text": f"Remeasured {args.pass_label}: {el['tokens_after']} eligible tokens ({el['token_cut_pct']}% cut), {el['lines_after']} lines.",
+            "text": f"Remeasured {args.pass_label}: {el['tokens_after']} eligible tokens ({el['token_cut_pct']}% cut), {el['lines_after']} lines{net_note}.",
         })
     _save(path, doc)
-    print(json.dumps({"files": file_after, "summary": doc["summary"]}, indent=2))
+    print(json.dumps({"files": file_after, "extra_files": extra_files, "summary": doc["summary"]}, indent=2))
     return 0
 
 

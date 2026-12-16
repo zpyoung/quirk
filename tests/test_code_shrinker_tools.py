@@ -452,3 +452,82 @@ def test_fast_path_recommended_flag(tmp_path: Path) -> None:
     )
     doc = json.loads(st.read_text())
     assert doc["summary"]["fast_path_recommended"] is True
+
+
+def test_remeasure_tracks_net_deletions_and_extra_sibling_files(tmp_path: Path) -> None:
+    repo = tmp_path / "seam-repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Tester")
+    (repo / "ui.js").write_text("\n".join(f"const oldRule{i} = {i};" for i in range(10)) + "\n")
+    (repo / "routes.py").write_text("def upload():\n    return 200\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base")
+
+    # Original MR duplicates 8 lines of validation in ui.js only
+    (repo / "ui.js").write_text(
+        "\n".join(f"const oldRule{i} = {i};" for i in range(10)) + "\n"
+        + "\n".join(f"const dupRule{i} = {i};" for i in range(8)) + "\n"
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "mr adding duplicated js rules")
+
+    st = tmp_path / "seam.json"
+    subprocess.run(
+        [sys.executable, str(SHRINK_STATE), "init", "--state", str(st), "--repo", str(repo), "--kind", "range", "--target", "HEAD~1..HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    # Cross-boundary redesign: delete all 10 pre-existing + 8 new rules from ui.js (replace with 2-line fetch),
+    # add a 3-line /validate endpoint to sibling routes.py, and add a 4-line new test file.
+    (repo / "ui.js").write_text("async function validate(p) {\n  return fetch('/validate', { body: p });\n}\n")
+    (repo / "routes.py").write_text("def upload():\n    return 200\n\ndef validate():\n    return {'errors': []}\n")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_validate.py").write_text(
+        "def test_validate_ok():\n    assert True\n\ndef test_validate_err():\n    assert True\n"
+    )
+
+    res = subprocess.run(
+        [
+            sys.executable, str(SHRINK_STATE), "remeasure",
+            "--state", str(st),
+            "--worktree", str(repo),
+            "--pass-label", "Pass 3 (POST /validate)",
+            "--tests", "2/2",
+            "--cap-state", "pass",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(res.stdout)
+    doc = json.loads(st.read_text())
+
+    extra_by_path = {f["path"]: f for f in doc["extra_files"]}
+    assert set(extra_by_path.keys()) == {"routes.py", "tests/test_validate.py"}
+    assert extra_by_path["routes.py"]["category"] == "source"
+    assert extra_by_path["routes.py"]["lines_net"] == 3
+    assert extra_by_path["tests/test_validate.py"]["category"] == "test"
+    assert extra_by_path["tests/test_validate.py"]["lines_added"] == 5
+
+    rd = doc["summary"]["net_repo_delta"]
+    assert rd["baseline_lines_net"] == 8
+    assert rd["lines_deleted"] == 10
+    assert rd["lines_added"] == 11  # 3 in ui.js + 3 in routes.py + 5 in test_validate.py
+    assert rd["lines_net"] == 1
+    assert rd["source_lines_net"] == -4  # ui.js (3-10=-7) + routes.py (+3)
+    assert rd["test_lines_added"] == 5
+    assert rd["net_cut_pct"] == 87.5
+    assert rd["extra_files_count"] == 2
+
+    assert doc["passes"][-1]["lines_net"] == 1
+    assert doc["passes"][-1]["extra_files_count"] == 2
+    assert out["extra_files"] == doc["extra_files"]
+
+    html = dashboard.render_html(doc)
+    assert "Outside-baseline sibling &amp; test files" in html
+    assert "Repo-wide net delta" in html
+    assert "Direct Refactor (Recommended)" in html

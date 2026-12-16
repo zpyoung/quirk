@@ -39,9 +39,9 @@ Pass any target to `scripts/shrink_state.py init`:
 Full protocol, CLI cheat sheet, and Author firewall prompt live in [references/workflow.md](references/workflow.md). State schema and local API live in [references/state-schema.md](references/state-schema.md).
 
 1. **Target & Capability Map (`init` → `set-capabilities`):** Scan the target with `shrink_state.py init` (auto-uses `nanolize count-tokens` when installed). Audit existing repo dependencies, endpoints, and dead code. Decompose multi-concern files into **functional capabilities** (by behavior/feature, not raw filenames) via `shrink_state.py set-capabilities`.
-2. **Redesign Pre-Pass (`set-redesigns`):** Before freezing any tests, deliberately think through architectural redesigns that cut tokens while keeping behavior and coverage:
+2. **Redesign Pre-Pass (`set-redesigns`):** Before freezing any tests, deliberately think through architectural redesigns—including **cross-boundary seams outside the original diff**—that cut tokens while keeping behavior and coverage:
    - **Parity redesigns** (100% behavior + coverage preserved: unified hooks/helpers, reusing already-installed libs/routes, collapsing duplicated harnesses).
-   - **Tradeoff redesigns** (bigger cuts that shift where validation runs, share lockfiles, or drop dead/duplicate layers).
+   - **Tradeoff / cross-boundary seam redesigns** (bigger cuts that add a thin seam in an adjacent layer—like a backend `POST /validate` endpoint or shared service helper—to delete both new and pre-existing duplication, share lockfiles, or drop dead layers).
    Record proposals with `shrink_state.py set-redesigns`.
 3. **Interactive Capability Scope Gate (`dashboard.py serve --wait-scope`):** Launch the live `127.0.0.1` Star Sky dashboard. The user chooses per capability—**Reduce**, **Redesign** (picking among proposed options), **Freeze** (keep byte-for-byte), or **Remove** (drop functionality)—approves/skips Redesign Pre-Pass proposals, and chooses **Clean-Room Shrink**, **Direct Refactor** (recommended fast-path for <300 source lines with 0 tests), or **Stop at Audit**.
 4. **Freeze Checks & Knock-Out Verification:** Freeze behavioral checks **only for surviving capabilities** (`reduce`, `redesign`, `freeze`) and adapt oracle assertions to approved tradeoff redesigns—never freeze a `remove`d capability. Run a quick knock-out spot check on at least one capability to confirm tests catch breakage.
@@ -55,7 +55,7 @@ Full protocol, CLI cheat sheet, and Author firewall prompt live in [references/w
 
 - **Star Sky:** 3D/2D starfield of **capabilities** (sized by tokens, colored by state, toggleable between `By Capability` and `By File`), clickable legend filters, search, and star Inspector cards showing action, location/hunks, linked redesigns, and checks.
 - **Scope Gate:** Redesign Pre-Pass approval cards + capability-level 4-way selector (`Reduce | Redesign | Freeze | Remove`), live 4-segment token meter, and execution-mode buttons (`Clean-Room Shrink`, `Direct Refactor`, `Stop at Audit`).
-- **Progress & Report:** 6-stage rail, Pass 1 vs. Pass 2 cards, approved redesign decisions, eligible-source vs. all-files totals, and JSON export.
+- **Progress & Report:** 6-stage rail, Pass 1 vs. Pass 2 cards, approved redesign decisions, eligible-source + repo-wide net delta (`+added / −deleted`), outside-baseline sibling/test file table, and JSON export.
 
 ## Integration
 
