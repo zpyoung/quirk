@@ -887,6 +887,18 @@ def cmd_set_capabilities(args: argparse.Namespace) -> int:
         in_scope = action != "remove"
         carry = action == "freeze"
         st = "out" if action == "remove" else ("kept" if action == "freeze" else "dim")
+        norm_opts: list[dict[str, Any]] = []
+        for opt_idx, opt in enumerate(item.get("options") or [], 1):
+            if isinstance(opt, dict):
+                oid = str(opt.get("id") or opt.get("label") or f"opt-{opt_idx}")
+                olabel = str(opt.get("label") or oid)
+                entry: dict[str, Any] = {"id": oid, "label": olabel}
+                if opt.get("est_token_cut"):
+                    entry["est_token_cut"] = int(opt["est_token_cut"])
+                norm_opts.append(entry)
+            elif str(opt).strip():
+                text = str(opt).strip()
+                norm_opts.append({"id": text, "label": text})
         cap = {
             "id": cid,
             "name": name,
@@ -912,7 +924,7 @@ def cmd_set_capabilities(args: argparse.Namespace) -> int:
             "deleted_lines": int(item.get("deleted_lines") or 0),
             "symbols": list(item.get("symbols") or [])[:16],
             "depends_on": list(item.get("depends_on") or []),
-            "options": list(item.get("options") or []),
+            "options": norm_opts,
             "selected_option": str(item.get("selected_option") or ""),
             "checks": item.get("checks") or {"passed": 0, "failed": 0, "total": 0},
             "flags": list(item.get("flags") or []),
@@ -948,6 +960,9 @@ def cmd_set_redesigns(args: argparse.Namespace) -> int:
     for idx, item in enumerate(raw_items, 1):
         kind = item.get("kind", "parity")
         rec = bool(item.get("recommended", kind == "parity"))
+        pros = [str(x).strip() for x in (item.get("pros") or []) if str(x).strip()]
+        cons = [str(x).strip() for x in (item.get("cons") or []) if str(x).strip()]
+        default_tradeoff = "" if (pros or cons) else "None (100% behavior & coverage parity)"
         proposals.append({
             "id": item.get("id") or f"redesign-{idx}",
             "title": item["title"],
@@ -956,7 +971,9 @@ def cmd_set_redesigns(args: argparse.Namespace) -> int:
             "est_token_cut": int(item.get("est_token_cut") or 0),
             "est_line_cut": int(item.get("est_line_cut") or 0),
             "approach": str(item.get("approach") or ""),
-            "tradeoff": str(item.get("tradeoff") or "None (100% behavior & coverage parity)"),
+            "pros": pros,
+            "cons": cons,
+            "tradeoff": str(item.get("tradeoff") or default_tradeoff),
             "coverage_impact": str(item.get("coverage_impact") or "Preserves all checks"),
             "recommended": rec,
             "selected": bool(item.get("selected", rec and kind == "parity")),

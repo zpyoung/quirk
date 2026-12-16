@@ -21,7 +21,7 @@ Schema version `2`. Written atomically by `scripts/shrink_state.py` and updated 
 | `stage` | `int` | `1`–`6` matching `stages[]` |
 | `execution_mode` | `string` | `cleanroom`, `direct`, or `audit_only` |
 | `file_baseline` | `array` | Original per-file baseline (`path`, `category`, `tokens_before`, `lines_before`) preserved when capabilities decompose files |
-| `redesigns` | `array` | Redesign Pre-Pass proposals (`id`, `title`, `kind`, `capabilities`, `est_token_cut`, `est_line_cut`, `approach`, `tradeoff`, `coverage_impact`, `recommended`, `selected`) |
+| `redesigns` | `array` | Redesign Pre-Pass proposals (`id`, `title`, `kind`, `capabilities`, `est_token_cut`, `est_line_cut`, `approach`, `pros`, `cons`, `tradeoff`, `coverage_impact`, `recommended`, `selected`) |
 | `groups` | `array` | Functional groups (`id`, `label`, `children` capability IDs) |
 | `capabilities` | `array` | Capability stars (`id`, `name`, `path`, `files`, `hunks`, `granularity`, `group`, `category`, `description`, `action`, `state`, `in_scope`, `carry`, `gap`, `tokens_before`, `tokens_after`, `lines_before`, `lines_after`, `options`, `selected_option`, `checks`, `flags`, `notes`) |
 | `passes` | `array` | Pass snapshots recorded by `remeasure` (`label`, `tokens`, `lines`, `cut_pct`, `tests`, `at`) |
@@ -34,7 +34,7 @@ Schema version `2`. Written atomically by `scripts/shrink_state.py` and updated 
 | Action | Meaning | Resulting fields |
 |---|---|---|
 | `reduce` | Shrink while keeping 100% of behavior & coverage | `in_scope: true`, `carry: false`, `state: "dim"` |
-| `redesign` | Apply approved Redesign Pre-Pass proposal / option | `in_scope: true`, `carry: false`, `state: "dim"` |
+| `redesign` | Controlled & locked by a checked Redesign Pre-Pass card above; redesigned and remaining code are both reduced with full parity | `in_scope: true`, `carry: false`, `state: "dim"` |
 | `freeze` | Keep byte-for-byte unchanged (excluded from rewrite budget) | `in_scope: true`, `carry: true`, `state: "kept"` |
 | `remove` | Drop / revert functionality from scope (excluded from frozen checks) | `in_scope: false`, `carry: false`, `state: "out"`, `tokens_after: 0` |
 
@@ -64,9 +64,13 @@ Input JSON for `shrink_state.py set-redesigns --spec <file>`:
     "capabilities": ["cap-add-panel", "cap-swap-panel"],
     "est_token_cut": 1100,
     "est_line_cut": 90,
-    "approach": "Extract shared useDynamicPricingModal hook and inline notice.",
-    "tradeoff": "None (100% behavior & coverage parity)",
-    "coverage_impact": "All existing panel tests pass untouched",
+    "approach": "Extract one shared useDynamicPricingModal hook for both panels.",
+    "pros": [
+      "Deletes duplicated pricing state and validation logic",
+      "Keeps identical behavior and DOM structure"
+    ],
+    "cons": [],
+    "coverage_impact": "Existing panel tests pass untouched",
     "recommended": true
   }
 ]

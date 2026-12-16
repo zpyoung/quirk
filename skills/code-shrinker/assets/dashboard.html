@@ -158,19 +158,26 @@ main{flex:1;display:flex;flex-direction:column;position:relative}
 .meter .seg-remove{background:var(--red-7);transition:width .2s}
 .meter-meta{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
 
-.redesign-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:10px;margin-top:10px}
+.redesign-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:12px;margin-top:12px}
 .rd-card{
-  display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:var(--radius-s);
+  display:flex;flex-direction:column;gap:9px;padding:14px;border-radius:var(--radius-s);
   background:var(--panel-2);border:1px solid var(--line);transition:border-color .15s,background .15s;
 }
 .rd-card.on{border-color:var(--green-7);background:rgba(118,185,0,.07)}
 .rd-card.tradeoff.on{border-color:var(--yellow-7);background:rgba(253,213,6,.06)}
 .rd-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-.rd-hd label{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-weight:600;font-size:13px;line-height:1.35}
-.rd-hd input{margin-top:2px;accent-color:var(--green-9)}
+.rd-hd label{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-weight:600;font-size:13.5px;line-height:1.35}
+.rd-hd input{margin-top:3px;accent-color:var(--green-9)}
 .rd-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.rd-desc{font-size:12.5px;color:var(--ink-2);margin:0}
-.rd-trade{font-size:11.5px;color:var(--ink-3);margin:0}
+.rd-desc{font-size:12.5px;line-height:1.45;color:var(--ink-2);margin:0}
+.rd-pc{list-style:none;margin:0;padding:8px 0 0;border-top:1px solid var(--line-2);display:flex;flex-direction:column;gap:4px}
+.rd-pc li{display:flex;gap:7px;align-items:flex-start;font-size:12px;line-height:1.4;color:var(--ink-2)}
+.rd-pc .mk{flex:0 0 10px;font-family:var(--mono);font-weight:700;text-align:center}
+.rd-pc .pro .mk{color:var(--green-11)}
+.rd-pc .con .mk{color:var(--yellow-11)}
+.rd-pc .con-none{color:var(--ink-3)}
+.rd-cov{font-family:var(--mono);font-size:11px;color:var(--ink-3);margin:auto 0 0;padding-top:6px;border-top:1px dashed var(--line-2)}
+.rd-trade{font-size:11.5px;line-height:1.4;color:var(--ink-3);margin:0}
 .btn.fast{background:var(--blue-3);border-color:var(--blue-7);color:var(--blue-11)}
 .btn.fast:hover{background:var(--blue-7);color:#fff}
 
@@ -186,18 +193,33 @@ main{flex:1;display:flex;flex-direction:column;position:relative}
 }
 .cap-row:hover{background:rgba(255,255,255,.025)}
 .cap-row.act-redesign{background:rgba(56,211,159,.07)}
+.cap-row.rd-locked{border-left:2px solid rgba(56,211,159,.65)}
+.cap-row.rd-locked .act-seg{opacity:.78}
 .cap-row.carried{background:rgba(36,143,255,.08)}
 .cap-row.dropped{opacity:.52;background:rgba(230,54,78,.05)}
 .cap-name{min-width:0}
 .cap-name strong{display:block;font-size:13.5px;word-break:break-word}
 .cap-desc{display:block;font-size:12px;color:var(--ink-2);margin-top:2px}
 .cap-loc{display:block;font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cap-opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cap-opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.rd-lock-note{
+  display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:3px 9px;border-radius:var(--pill);font-size:11.5px;line-height:1.35;
+  background:rgba(56,211,159,.12);border:1px solid rgba(56,211,159,.45);color:#9ff4d2;
+}
+.rd-lock-note small{color:var(--ink-3);font-size:11px}
 .opt-pill{
   background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);
-  border-radius:var(--pill);padding:3px 9px;font-family:var(--mono);font-size:11px;
+  border-radius:var(--pill);padding:4px 10px;font-size:11.5px;line-height:1.35;text-align:left;cursor:pointer;
 }
-.opt-pill.on{background:rgba(56,211,159,.16);border-color:#38d39f;color:#9ff4d2}
+.opt-pill:hover{border-color:var(--ink-3);color:var(--ink-1)}
+.opt-pill.on{background:rgba(56,211,159,.16);border-color:#38d39f;color:#9ff4d2;font-weight:500}
+.act-legend{
+  display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;
+  margin:0 0 10px;padding:8px 12px;border-radius:var(--radius-s);
+  background:var(--panel-2);border:1px solid var(--line-2);font-size:12px;color:var(--ink-3);
+}
+.act-legend span b{font-weight:600;color:var(--ink-2)}
 .act-seg{
   display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel-2);
 }
@@ -206,7 +228,8 @@ main{flex:1;display:flex;flex-direction:column;position:relative}
   padding:4px 8px;font-family:var(--mono);font-size:11px;transition:.12s;white-space:nowrap;
 }
 .act-btn:last-child{border-right:0}
-.act-btn:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.act-btn:hover:not(:disabled){color:var(--ink);background:rgba(255,255,255,.05)}
+.act-btn:disabled{cursor:not-allowed}
 .act-btn.on-reduce{background:var(--green-3);color:var(--green-11);font-weight:600}
 .act-btn.on-redesign{background:rgba(56,211,159,.18);color:#8ff2cc;font-weight:600}
 .act-btn.on-freeze{background:var(--blue-3);color:var(--blue-11);font-weight:600}
@@ -334,6 +357,12 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
           <p class="sub" style="margin-bottom:6px">Review architectural ideas before checks are frozen. Parity redesigns preserve 100% of behavior and test coverage; tradeoff redesigns unlock deeper cuts with explicit scope/location shifts.</p>
           <div class="redesign-grid" id="redesignGrid"></div>
         </div>
+        <div class="act-legend">
+          <span><b style="color:var(--green-11)">Reduce</b> Keep exact behavior, shrink code</span>
+          <span><b style="color:#8ff2cc">Redesign (locked)</b> Controlled by a checked card above; redesigned and remaining code are both reduced</span>
+          <span><b style="color:var(--blue-11)">Freeze</b> Keep untouched</span>
+          <span><b style="color:var(--red-11)">Remove</b> Drop from this change set</span>
+        </div>
         <div id="scopeGroups"></div>
       </div>
     </section>
@@ -433,15 +462,47 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     return c.carry ? 'freeze' : 'reduce';
   }
 
+  function activeRedesignsFor(capId) {
+    return (state.redesigns || []).filter(r => draftRedesigns[r.id] && (r.capabilities || []).includes(capId));
+  }
+
+  function syncRedesignLocks() {
+    for (const c of (state.capabilities || [])) {
+      const d = draftScope[c.id];
+      if (!d) continue;
+      const activeRds = activeRedesignsFor(c.id);
+      if (activeRds.length > 0) {
+        if (d.action !== 'redesign') d.prevAction = d.action;
+        d.action = 'redesign';
+        d.lockedByRedesign = true;
+        const optIds = (c.options || []).map(o => typeof o === 'string' ? o : o?.id).filter(Boolean);
+        const match = activeRds.find(r => optIds.includes(r.id));
+        if (match) d.selected_option = match.id;
+      } else {
+        d.lockedByRedesign = false;
+        if (d.action === 'redesign') {
+          d.action = (d.prevAction && d.prevAction !== 'redesign') ? d.prevAction : 'reduce';
+        }
+      }
+    }
+  }
+
   function syncDraftFromState() {
     for (const c of (state.capabilities || [])) {
       if (!draftScope[c.id]) {
-        draftScope[c.id] = { action: inferAction(c), selected_option: c.selected_option || (c.options?.[0]?.id || '') };
+        const initAct = inferAction(c);
+        draftScope[c.id] = {
+          action: initAct,
+          prevAction: initAct === 'redesign' ? 'reduce' : initAct,
+          selected_option: c.selected_option || (c.options?.[0]?.id || ''),
+          lockedByRedesign: false,
+        };
       }
     }
     for (const r of (state.redesigns || [])) {
       if (draftRedesigns[r.id] === undefined) draftRedesigns[r.id] = !!r.selected;
     }
+    syncRedesignLocks();
   }
 
   function buildGraph() {
@@ -743,6 +804,19 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     directBtn.classList.toggle('fast', fast);
     directBtn.textContent = fast ? 'Direct Refactor (Fast path)' : 'Direct Refactor';
 
+    function renderProsCons(r) {
+      const pros = Array.isArray(r.pros) ? r.pros.filter(Boolean) : [];
+      const cons = Array.isArray(r.cons) ? r.cons.filter(Boolean) : [];
+      if (pros.length || cons.length) {
+        const items = pros.map(p => `<li class="pro"><span class="mk">+</span><span>${esc(p)}</span></li>`)
+          .concat(cons.length
+            ? cons.map(c => `<li class="con"><span class="mk">−</span><span>${esc(c)}</span></li>`)
+            : [`<li class="con-none"><span class="mk">−</span><span>No behavior or coverage tradeoff</span></li>`]);
+        return `<ul class="rd-pc">${items.join('')}</ul>`;
+      }
+      return r.tradeoff ? `<p class="rd-trade"><strong>Tradeoff:</strong> ${esc(r.tradeoff)}</p>` : '';
+    }
+
     // Redesign Pre-Pass cards
     const rdPanel = $('redesignPanel');
     if (redesigns.length > 0) {
@@ -757,10 +831,11 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
           </div>
           <div class="rd-meta">
             <span class="tag ok">−${fmt(r.est_token_cut)} tok${r.est_line_cut ? ' · −' + fmt(r.est_line_cut) + 'L' : ''}</span>
-            <span class="tag">${esc(r.coverage_impact || 'Preserves coverage')}</span>
+            ${r.recommended ? '<span class="tag">Recommended</span>' : ''}
           </div>
           <p class="rd-desc">${esc(r.approach)}</p>
-          <p class="rd-trade"><strong>Tradeoff:</strong> ${esc(r.tradeoff || 'None')}</p>
+          ${renderProsCons(r)}
+          ${r.coverage_impact ? `<p class="rd-cov">Coverage: ${esc(r.coverage_impact)}</p>` : ''}
         </div>`;
       }).join('');
     } else {
@@ -773,15 +848,23 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
       const gTok = kids.reduce((s, c) => s + (c.tokens_before || 0), 0);
       const rows = kids.map(c => {
         const d = draftScope[c.id];
-        const act = d.action || 'reduce';
-        const rowCls = act === 'remove' ? 'dropped' : (act === 'freeze' ? 'carried' : (act === 'redesign' ? 'act-redesign' : ''));
+        const activeRds = activeRedesignsFor(c.id);
+        const isLockedByRd = activeRds.length > 0;
+        const isDisabled = !!c.locked || isLockedByRd;
+        const act = isLockedByRd ? 'redesign' : (d.action === 'redesign' ? 'reduce' : (d.action || 'reduce'));
+        const rowCls = (act === 'remove' ? 'dropped' : (act === 'freeze' ? 'carried' : (act === 'redesign' ? 'act-redesign' : '')))
+          + (isLockedByRd ? ' rd-locked' : '');
         const loc = c.hunks ? `${c.path}:${c.hunks}` : c.path;
         const flagHtml = (c.flags || []).slice(0, 2).map(f => `<span class="tag">${esc(f)}</span>`).join('');
-        const optsHtml = (act === 'redesign' && (c.options || []).length > 0)
-          ? `<div class="cap-opts">${c.options.map(o => `<button class="opt-pill ${d.selected_option === o.id ? 'on' : ''}" data-opt-cap="${c.id}" data-opt-id="${esc(o.id)}">${esc(o.label)}${o.est_token_cut ? ' (−' + fmt(o.est_token_cut) + ' tok)' : ''}</button>`).join('')}</div>`
-          : '';
+        let optsHtml = '';
+        if (isLockedByRd) {
+          const titles = activeRds.map(r => esc(r.title)).join(' + ');
+          optsHtml = `<div class="cap-opts"><span class="rd-lock-note" title="Uncheck the redesign card above to unlock this row">🔒 ${titles} <small>· redesigned + reduced</small></span></div>`;
+        }
         const descHtml = (c.description && c.description !== c.name && !c.description.endsWith('file at ' + c.path))
           ? `<span class="cap-desc">${esc(c.description)}</span>` : '';
+        const actions = isLockedByRd ? ['reduce', 'redesign', 'freeze', 'remove'] : ['reduce', 'freeze', 'remove'];
+        const segTitle = isLockedByRd ? 'Locked by checked redesign card above (uncheck card to change)' : '';
         return `<div class="cap-row ${rowCls}">
           <div class="cap-name">
             <strong>${esc(c.name)}</strong>
@@ -790,8 +873,8 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
             ${optsHtml}
           </div>
           <div class="hide-sm" style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">${flagHtml}<span class="tag">${fmt(c.tokens_before)} tok · ${fmt(c.lines_before)}L</span></div>
-          <div class="act-seg" role="group" aria-label="Action for ${esc(c.name)}">
-            ${['reduce', 'redesign', 'freeze', 'remove'].map(a => `<button class="act-btn ${act === a ? 'on-' + a : ''}" data-act-cap="${c.id}" data-act="${a}" ${c.locked ? 'disabled' : ''}>${ACTION_META[a].label}</button>`).join('')}
+          <div class="act-seg" role="group" aria-label="Action for ${esc(c.name)}" title="${esc(segTitle)}">
+            ${actions.map(a => `<button class="act-btn ${act === a ? 'on-' + a : ''}" data-act-cap="${c.id}" data-act="${a}" ${isDisabled ? 'disabled' : ''}>${a === 'redesign' && isLockedByRd ? '🔒 ' : ''}${ACTION_META[a].label}</button>`).join('')}
           </div>
         </div>`;
       }).join('');
@@ -829,14 +912,21 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
     const rPanel = $('reportRedesignPanel');
     if (rds.length > 0) {
       rPanel.style.display = '';
-      $('redesignTable').innerHTML = `<thead><tr><th>Redesign Proposal</th><th>Type</th><th>Decision</th><th class="num">Est. Cut</th><th>Tradeoff</th></tr></thead><tbody>` +
-        rds.map(r => `<tr>
-          <td><strong>${esc(r.title)}</strong><div style="font-size:12px;color:var(--ink-3)">${esc(r.approach)}</div></td>
-          <td><span class="tag ${r.kind === 'tradeoff' ? 'warn' : 'ok'}">${r.kind === 'tradeoff' ? 'Tradeoff' : 'Parity'}</span></td>
-          <td><span class="tag ${r.selected ? 'ok' : ''}">${r.selected ? 'Approved' : 'Skipped'}</span></td>
-          <td class="num">−${fmt(r.est_token_cut)} tok</td>
-          <td style="font-size:12px;color:var(--ink-2)">${esc(r.tradeoff || 'None')}</td>
-        </tr>`).join('') + '</tbody>';
+      $('redesignTable').innerHTML = `<thead><tr><th>Redesign Proposal</th><th>Type</th><th>Decision</th><th class="num">Est. Cut</th><th>Pros / Cons</th></tr></thead><tbody>` +
+        rds.map(r => {
+          const pros = Array.isArray(r.pros) ? r.pros.filter(Boolean) : [];
+          const cons = Array.isArray(r.cons) ? r.cons.filter(Boolean) : [];
+          const pcHtml = (pros.length || cons.length)
+            ? `<ul class="rd-pc" style="border-top:none;padding-top:0">${pros.map(p => `<li class="pro"><span class="mk">+</span><span>${esc(p)}</span></li>`).concat(cons.map(c => `<li class="con"><span class="mk">−</span><span>${esc(c)}</span></li>`)).join('')}</ul>`
+            : `<span style="font-size:12px;color:var(--ink-2)">${esc(r.tradeoff || 'None')}</span>`;
+          return `<tr>
+            <td><strong>${esc(r.title)}</strong><div style="font-size:12px;color:var(--ink-3)">${esc(r.approach)}</div></td>
+            <td><span class="tag ${r.kind === 'tradeoff' ? 'warn' : 'ok'}">${r.kind === 'tradeoff' ? 'Tradeoff' : 'Parity'}</span></td>
+            <td><span class="tag ${r.selected ? 'ok' : ''}">${r.selected ? 'Approved' : 'Skipped'}</span></td>
+            <td class="num">−${fmt(r.est_token_cut)} tok</td>
+            <td>${pcHtml}</td>
+          </tr>`;
+        }).join('') + '</tbody>';
     } else {
       rPanel.style.display = 'none';
     }
@@ -931,43 +1021,44 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
   });
   $('redesignGrid').addEventListener('change', e => {
     const id = e.target.dataset.rd; if (!id) return;
-    draftRedesigns[id] = e.target.checked;
+    const checked = !!e.target.checked;
+    draftRedesigns[id] = checked;
     const rd = (state.redesigns || []).find(r => r.id === id);
-    if (rd) {
-      for (const cid of (rd.capabilities || [])) {
-        if (!draftScope[cid]) continue;
-        if (e.target.checked && draftScope[cid].action === 'reduce') draftScope[cid].action = 'redesign';
-        else if (!e.target.checked && draftScope[cid].action === 'redesign') draftScope[cid].action = 'reduce';
+    if (checked && rd) {
+      // Uncheck mutually-exclusive proposals targeting the same capability set.
+      const key = [...(rd.capabilities || [])].sort().join(',');
+      for (const other of (state.redesigns || [])) {
+        if (other.id === id) continue;
+        const otherKey = [...(other.capabilities || [])].sort().join(',');
+        if (key && otherKey === key) draftRedesigns[other.id] = false;
       }
     }
+    syncRedesignLocks();
     renderScope();
   });
   $('scopeGroups').addEventListener('click', e => {
     const ab = e.target.closest('[data-act-cap]');
-    if (ab) {
+    if (ab && !ab.disabled) {
       const id = ab.dataset.actCap, act = ab.dataset.act;
-      if (draftScope[id]) { draftScope[id].action = act; renderScope(); }
-      return;
-    }
-    const ob = e.target.closest('[data-opt-cap]');
-    if (ob) {
-      const id = ob.dataset.optCap, opt = ob.dataset.optId;
-      if (draftScope[id]) { draftScope[id].selected_option = opt; renderScope(); }
+      if (draftScope[id] && !draftScope[id].lockedByRedesign) {
+        draftScope[id].action = act;
+        draftScope[id].prevAction = act;
+        renderScope();
+      }
     }
   });
   $('preCore').addEventListener('click', () => {
-    for (const c of (state.capabilities || [])) draftScope[c.id] = { action: c.category === 'source' ? 'reduce' : 'freeze', selected_option: draftScope[c.id]?.selected_option || '' };
+    for (const r of (state.redesigns || [])) draftRedesigns[r.id] = false;
+    for (const c of (state.capabilities || [])) {
+      const act = c.category === 'source' ? 'reduce' : 'freeze';
+      draftScope[c.id] = { action: act, prevAction: act, selected_option: draftScope[c.id]?.selected_option || '', lockedByRedesign: false };
+    }
+    syncRedesignLocks();
     renderScope();
   });
   $('preRedesign').addEventListener('click', () => {
-    for (const r of (state.redesigns || [])) {
-      draftRedesigns[r.id] = !!r.recommended;
-      if (r.recommended) {
-        for (const cid of (r.capabilities || [])) {
-          if (draftScope[cid] && draftScope[cid].action !== 'remove') draftScope[cid].action = 'redesign';
-        }
-      }
-    }
+    for (const r of (state.redesigns || [])) draftRedesigns[r.id] = !!r.recommended;
+    syncRedesignLocks();
     renderScope();
   });
   $('preReset').addEventListener('click', () => { draftScope = {}; draftRedesigns = {}; renderScope(); });

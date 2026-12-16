@@ -61,8 +61,8 @@ python3 "$S/dashboard.py" export \
    - Which added files, components, CSS selectors, or stubs have zero callers anywhere in the repo?
    - Are there multiple lockfiles or duplicated test/deploy harnesses?
 3. **Decompose into functional capabilities** (mandatory whenever a single file holds multiple distinct responsibilities or > ~500 tokens):
-   - Group by **user-visible functionality / feature concern**, not filenames (e.g., `Client-side field validation`, `Action catalog & sample`, `Review cards & counts`, `Post-commit error reporting`, `Legacy upload template [dead]`).
-   - Record `path`, `hunks` (e.g. `"325-334,424-466"`), `description`, `flags`, `gap` (true if untested), and default `action` (`reduce`, `freeze` for lockfiles/generated/docs, or `remove` suggestion noted in `flags`).
+   - Group by **user-visible functionality / feature concern**, not filenames. Write every `name` and `description` in **plain English assuming the reader has zero context of the code written**—describe what the user/operator sees or gets and why it exists, not internal function names, variable names, or template symbols.
+   - Record `path`, `hunks` (e.g. `"325-334,424-466"`), `description`, `flags`, `gap` (true if untested), `options` (as `{id, label, est_token_cut?}` objects matching redesign IDs when mutually exclusive), and default `action` (`reduce`, `redesign` only when a redesign proposal applies, `freeze` for lockfiles/generated/docs/minimal glue, or `remove` for dead code).
    - Call `shrink_state.py set-capabilities` so the Star Sky and Scope Gate operate on functionality instead of raw files.
 
 ## Stage 2 — Redesign Pre-Pass
@@ -74,14 +74,15 @@ Classify every concrete proposal as either:
 - **`parity` (Zero-tradeoff redesign):** Preserves 100% of external behavior and test coverage (e.g., unifying two parallel panels into one shared hook; replacing custom charts/primitives with an already-installed library; collapsing per-service test harnesses into one parametrized suite; data-driving repetitive renderers).
 - **`tradeoff` (Architectural / scope shift):** Unlocks deeper cuts by moving *where* or *how* a behavior executes or dropping dead/redundant layers (e.g., removing a client-side validation mirror and letting the existing backend endpoint validate; adding a thin `POST /validate` endpoint to eliminate duplicated JS validators; switching N redundant lockfiles to one shared workspace lockfile; dropping an unreferenced legacy template).
 
-For each proposal, record `id`, `title`, `kind`, `capabilities`, `est_token_cut`, `est_line_cut`, `approach`, `tradeoff`, `coverage_impact`, and `recommended` via `shrink_state.py set-redesigns`.
+For each proposal, record `id`, `title`, `kind`, `capabilities`, `est_token_cut`, `est_line_cut`, `approach` (1 crisp scannable sentence), `pros` (2–3 short bullets), `cons` (short bullets or `[]`), `coverage_impact` (short 1-line phrase), and `recommended` via `shrink_state.py set-redesigns`. Keep descriptions scannable—avoid multi-sentence walls of text.
 
 ## Stage 3 — Capability Scope Gate & Fast-Path
 
 1. Run `dashboard.py serve --state <state.json> --wait-scope` in the background and share the `http://127.0.0.1:<port>/?token=<token>` link.
 2. Include a compact terminal summary of the decomposed capabilities and Redesign Pre-Pass proposals so the user can review either in the browser or in chat.
 3. Wait for the user to submit their decisions:
-   - Per-capability action: **Reduce**, **Redesign** (plus chosen option when multiple exist), **Freeze** (keep byte-for-byte), or **Remove** (drop/revert from the change set).
+   - **Redesign Pre-Pass cards** drive `redesign` selections: checking a card locks its covered capability rows to `redesign`, and unchecking unlocks them back to `reduce`. Both the redesigned implementation and any remaining code in a locked capability go through reduction with full parity.
+   - Per-capability action on unlocked rows: **Reduce**, **Freeze** (keep byte-for-byte), or **Remove** (drop/revert from the change set).
    - Approved Redesign Pre-Pass proposals (`selected_redesigns`).
    - Execution mode:
      - **Clean-Room Shrink** (`cleanroom`): full firewalled Pass 1 + Pass 2 workflow.

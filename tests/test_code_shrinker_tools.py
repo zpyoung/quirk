@@ -291,7 +291,8 @@ def test_capabilities_redesign_prepass_actions_and_remeasure(tmp_path: Path) -> 
                 "group": "pricing",
                 "description": "Computes primary invoice formula",
                 "options": [
-                    {"id": "opt-unify", "label": "Unify with secondary helper", "est_token_cut": 20},
+                    "Keep shared formula",
+                    {"id": "opt-unify", "label": "Unify with secondary helper", "est_token_cut": 25},
                 ],
             },
             {
@@ -332,6 +333,8 @@ def test_capabilities_redesign_prepass_actions_and_remeasure(tmp_path: Path) -> 
     by_id = {c["id"]: c for c in doc["capabilities"]}
     assert by_id["cap-a"]["lines_before"] == 6
     assert by_id["cap-a"]["tokens_before"] > 0
+    assert by_id["cap-a"]["options"][0] == {"id": "Keep shared formula", "label": "Keep shared formula"}
+    assert by_id["cap-a"]["options"][1]["est_token_cut"] == 25
     assert by_id["cap-b"]["lines_before"] == 6
     assert by_id["cap-dead"]["action"] == "remove"
 
@@ -346,6 +349,8 @@ def test_capabilities_redesign_prepass_actions_and_remeasure(tmp_path: Path) -> 
             "est_token_cut": 25,
             "est_line_cut": 6,
             "approach": "Extract _calc(x) shared by both exports.",
+            "pros": ["Removes duplicated formula", "Zero behavior change"],
+            "cons": [],
             "recommended": True,
         },
         {
@@ -356,7 +361,8 @@ def test_capabilities_redesign_prepass_actions_and_remeasure(tmp_path: Path) -> 
             "est_token_cut": 30,
             "est_line_cut": 7,
             "approach": "Callers import helper_a directly.",
-            "tradeoff": "Breaks callers importing helper_b",
+            "pros": ["Deletes extra export"],
+            "cons": ["Breaks callers importing helper_b"],
             "recommended": False,
         },
     ]))
@@ -371,7 +377,15 @@ def test_capabilities_redesign_prepass_actions_and_remeasure(tmp_path: Path) -> 
     assert doc["status"] == "awaiting_scope"
     assert len(doc["redesigns"]) == 2
     assert doc["redesigns"][0]["selected"] is True
+    assert doc["redesigns"][0]["pros"] == ["Removes duplicated formula", "Zero behavior change"]
+    assert doc["redesigns"][0]["cons"] == []
     assert doc["redesigns"][1]["selected"] is False
+    assert doc["redesigns"][1]["cons"] == ["Breaks callers importing helper_b"]
+    rendered = dashboard.render_html(doc)
+    assert "renderProsCons" in rendered
+    assert "syncRedesignLocks" in rendered
+    assert "redesigned + reduced" in rendered
+    assert "Removes duplicated formula" in rendered
 
     # Stage 3: Apply 4-way capability actions + redesign approval + direct execution mode
     updated = dashboard.apply_scope_decision(state_path, {
