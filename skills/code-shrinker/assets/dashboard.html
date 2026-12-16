@@ -754,7 +754,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
       <div class="fact-chip ${el.token_cut_pct > 0 ? 'good' : ''}"><b>${el.token_cut_pct > 0 ? '−' + el.token_cut_pct + '%' : fmt(el.tokens_before)}</b><span>${el.token_cut_pct > 0 ? 'source tokens (' + fmt(el.tokens_before) + '→' + fmt(el.tokens_after) + ')' : 'eligible source tokens'}</span></div>
       <div class="fact-chip"><b>${fmt(all.lines_before)}${all.lines_after !== all.lines_before ? '→' + fmt(all.lines_after) : ''}</b><span>baseline lines (${sum.total_capabilities || 0} ${isCap ? 'capabilities' : 'files'})</span></div>
       ${netChip}
-      <div class="fact-chip"><b>${chk.passed || 0}/${chk.total || 0}</b><span>frozen checks</span></div>`;
+      <div class="fact-chip"><b>${chk.passed || 0}/${chk.total || 0}</b><span>frozen checks${chk.differential_total ? ' · ' + fmt(chk.differential_passed || 0) + '/' + fmt(chk.differential_total) + ' diff fuzz' : ''}</span></div>`;
 
     $('sentenceText').textContent = state.sentence || '';
 
@@ -935,7 +935,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
       <div class="card"><div class="eyebrow">Eligible source tokens</div><div class="big ${el.token_cut_pct > 0 ? 'good' : ''}">${el.token_cut_pct > 0 ? '−' + el.token_cut_pct + '%' : fmt(el.tokens_before)}</div><div class="detail">${fmt(el.tokens_before)} → ${fmt(el.tokens_after)} tok (${fmt(el.lines_before)} → ${fmt(el.lines_after)} L)</div></div>
       <div class="card"><div class="eyebrow">Baseline files (incl. tests &amp; carried)</div><div class="big">${all.token_cut_pct > 0 ? '−' + all.token_cut_pct + '%' : fmt(all.tokens_before)}</div><div class="detail">${fmt(all.tokens_before)} → ${fmt(all.tokens_after)} tok · ${fmt(all.lines_before)} → ${fmt(all.lines_after)} L</div></div>
       ${netCard}
-      <div class="card"><div class="eyebrow">Frozen behavior checks</div><div class="big ${chk.failed ? '' : 'good'}">${chk.passed || 0} / ${chk.total || 0}</div><div class="detail">${chk.failed || 0} failed · ${sum.gap_count || 0} unverified gaps · tokenizer: ${esc(state.tokenizer || 'heuristic')}</div></div>`;
+      <div class="card"><div class="eyebrow">Frozen behavior checks</div><div class="big ${chk.failed || chk.differential_failed ? '' : 'good'}">${chk.passed || 0} / ${chk.total || 0}</div><div class="detail">${chk.failed || 0} failed${chk.differential_total ? ' · ' + fmt(chk.differential_passed || 0) + '/' + fmt(chk.differential_total) + ' differential fuzz' : ''} · ${sum.gap_count || 0} unverified gaps · tokenizer: ${esc(state.tokenizer || 'heuristic')}</div></div>`;
 
     const rds = state.redesigns || [];
     const rPanel = $('reportRedesignPanel');
@@ -999,7 +999,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-s
           <td><span class="tag" style="color:${st.color}">${st.label}${c.gap ? ' · gap' : ''}</span></td>
           <td class="num">${fmt(c.lines_before)} → ${fmt(la)}</td>
           <td class="num">${fmt(c.tokens_before)} → ${fmt(ta)}</td>
-          <td class="num">${c.checks?.passed || 0}/${c.checks?.total || 0}</td>
+          <td class="num">${c.checks?.passed || 0}/${c.checks?.total || 0}${c.checks?.differential?.total ? `<div style="font-size:11px;color:var(--green-11)">+${fmt(c.checks.differential.passed || 0)}/${fmt(c.checks.differential.total)} diff</div>` : ''}</td>
           <td style="font-size:12px;color:var(--ink-2)">${esc((c.flags || []).join(' · ') || c.notes || '')}</td>
         </tr>`;
       }).join('') + '</tbody>';

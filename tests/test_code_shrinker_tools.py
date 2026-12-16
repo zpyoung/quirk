@@ -124,7 +124,14 @@ def test_init_range_and_update_lifecycle(tmp_path: Path) -> None:
     assert updated["status"] == "succeeded"
     assert updated["summary"]["eligible_source"]["tokens_after"] == 10
     assert updated["summary"]["eligible_source"]["token_cut_pct"] > 0
-    assert updated["summary"]["checks"] == {"passed": 4, "failed": 0, "total": 4}
+    assert updated["summary"]["checks"] == {
+        "passed": 4,
+        "failed": 0,
+        "total": 4,
+        "differential_passed": 0,
+        "differential_failed": 0,
+        "differential_total": 0,
+    }
     assert len(updated["passes"]) == 1
 
 
@@ -531,3 +538,45 @@ def test_remeasure_tracks_net_deletions_and_extra_sibling_files(tmp_path: Path) 
     assert "Outside-baseline sibling &amp; test files" in html
     assert "Repo-wide net delta" in html
     assert "Direct Refactor (Recommended)" in html
+
+
+def test_update_differential_property_checks(tmp_path: Path) -> None:
+    repo = tmp_path / "diff-repo"
+    repo.mkdir()
+    (repo / "calc.py").write_text("def calc(x):\n    return x * 2\n")
+    st = tmp_path / "diff.json"
+    subprocess.run(
+        [sys.executable, str(SHRINK_STATE), "init", "--state", str(st), "--repo", str(repo), "--kind", "paths", "--target", "calc.py"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    subprocess.run(
+        [
+            sys.executable, str(SHRINK_STATE), "update",
+            "--state", str(st),
+            "--cap", "calc.py",
+            "--checks-passed", "4",
+            "--checks-total", "4",
+            "--differential", json.dumps({"passed": 250, "total": 250, "seed": 42, "engine": "hypothesis"}),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    doc = json.loads(st.read_text())
+    cap = doc["capabilities"][0]
+    assert cap["checks"]["differential"] == {
+        "passed": 250,
+        "failed": 0,
+        "total": 250,
+        "seed": 42,
+        "engine": "hypothesis",
+    }
+    assert doc["summary"]["checks"]["differential_passed"] == 250
+    assert doc["summary"]["checks"]["differential_failed"] == 0
+    assert doc["summary"]["checks"]["differential_total"] == 250
+
+    html = dashboard.render_html(doc)
+    assert "differential fuzz" in html
+    assert "diff fuzz" in html

@@ -673,6 +673,7 @@ def recompute_summary(doc: dict[str, Any]) -> dict[str, Any]:
     state_counts: dict[str, int] = defaultdict(int)
     gap_count = 0
     checks_passed = checks_failed = checks_total = 0
+    diff_passed = diff_failed = diff_total = 0
 
     for c in caps:
         st = c.get("state", "dim")
@@ -697,6 +698,10 @@ def recompute_summary(doc: dict[str, Any]) -> dict[str, Any]:
         checks_passed += int(chk.get("passed") or 0)
         checks_failed += int(chk.get("failed") or 0)
         checks_total += int(chk.get("total") or 0)
+        dchk = chk.get("differential") or {}
+        diff_passed += int(dchk.get("passed") or 0)
+        diff_failed += int(dchk.get("failed") or 0)
+        diff_total += int(dchk.get("total") or 0)
 
     # Nanolize-style rewrite-eligible denominator: source + config, excluding carried files.
     elig_tb = sum(int(c.get("tokens_before") or 0) for c in caps if c.get("category") in {"source", "config"} and c.get("in_scope", True) and not c.get("carry"))
@@ -741,7 +746,14 @@ def recompute_summary(doc: dict[str, Any]) -> dict[str, Any]:
         "redesign_count": len(redesigns),
         "selected_redesign_cut": selected_redesign_cut,
         "fast_path_recommended": fast_path_recommended,
-        "checks": {"passed": checks_passed, "failed": checks_failed, "total": checks_total},
+        "checks": {
+            "passed": checks_passed,
+            "failed": checks_failed,
+            "total": checks_total,
+            "differential_passed": diff_passed,
+            "differential_failed": diff_failed,
+            "differential_total": diff_total,
+        },
         "eligible_source": {
             "tokens_before": elig_tb,
             "tokens_after": elig_ta,
@@ -817,6 +829,33 @@ def cmd_update(args: argparse.Namespace) -> int:
                 c["checks"]["failed"] = args.checks_failed
             if args.checks_total is not None:
                 c["checks"]["total"] = args.checks_total
+            if args.differential:
+                raw_d = args.differential.strip()
+                if raw_d.startswith("{"):
+                    dobj = json.loads(raw_d)
+                    tot = int(dobj.get("total", dobj.get("runs", 0)))
+                    pas = int(dobj.get("passed", tot))
+                    fld = int(dobj.get("failed", max(0, tot - pas)))
+                    c["checks"]["differential"] = {
+                        "passed": pas,
+                        "failed": fld,
+                        "total": tot,
+                        "seed": dobj.get("seed", ""),
+                        "engine": str(dobj.get("engine", "seeded-fuzz")),
+                    }
+                elif "/" in raw_d:
+                    p_s, t_s = raw_d.split("/", 1)
+                    pas, tot = int(p_s), int(t_s)
+                    c["checks"]["differential"] = {
+                        "passed": pas,
+                        "failed": max(0, tot - pas),
+                        "total": tot,
+                        "seed": "",
+                        "engine": "seeded-fuzz",
+                    }
+                else:
+                    print(f"Invalid --differential value (use 'passed/total' or JSON): {raw_d}", file=sys.stderr)
+                    return 2
             if args.gap is not None:
                 c["gap"] = args.gap == "true"
             if args.worker is not None:
@@ -1294,6 +1333,7 @@ def main(argv: list[str] | None = None) -> int:
     p_upd.add_argument("--checks-passed", type=int)
     p_upd.add_argument("--checks-failed", type=int)
     p_upd.add_argument("--checks-total", type=int)
+    p_upd.add_argument("--differential", help="Differential property test result: 'passed/total' or JSON {passed,total,seed,engine}.")
     p_upd.add_argument("--gap", choices=["true", "false"])
     p_upd.add_argument("--worker")
     p_upd.add_argument("--note")

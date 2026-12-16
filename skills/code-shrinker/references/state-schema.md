@@ -25,9 +25,9 @@ Schema version `2`. Written atomically by `scripts/shrink_state.py` and updated 
 | `repo_delta` | `object` | Repo-wide diff accounting vs. `target.base` across baseline + `extra_files` (`baseline_lines_net`, `lines_added`, `lines_deleted`, `lines_net`, `source_lines_net`, `test_lines_added`, `net_cut_pct`, `extra_files_count`) |
 | `redesigns` | `array` | Redesign Pre-Pass proposals (`id`, `title`, `kind`, `capabilities`, `est_token_cut`, `est_line_cut`, `approach`, `pros`, `cons`, `tradeoff`, `coverage_impact`, `recommended`, `selected`) |
 | `groups` | `array` | Functional groups (`id`, `label`, `children` capability IDs) |
-| `capabilities` | `array` | Capability stars (`id`, `name`, `path`, `files`, `hunks`, `granularity`, `group`, `category`, `description`, `action`, `state`, `in_scope`, `carry`, `gap`, `tokens_before`, `tokens_after`, `lines_before`, `lines_after`, `options`, `selected_option`, `checks`, `flags`, `notes`) |
+| `capabilities` | `array` | Capability stars (`id`, `name`, `path`, `files`, `hunks`, `granularity`, `group`, `category`, `description`, `action`, `state`, `in_scope`, `carry`, `gap`, `tokens_before`, `tokens_after`, `lines_before`, `lines_after`, `options`, `selected_option`, `checks` (`passed`, `failed`, `total`, optional `differential`: `{passed, failed, total, seed, engine}`), `flags`, `notes`) |
 | `passes` | `array` | Pass snapshots recorded by `remeasure` (`label`, `tokens`, `lines`, `cut_pct`, `lines_net?`, `source_lines_net?`, `extra_files_count?`, `tests`, `at`) |
-| `summary` | `object` | Recomputed aggregates: `eligible_source`, `all_files`, `net_repo_delta`, `by_category`, `action_counts`, `state_counts`, `fast_path_recommended`, `selected_redesign_cut`, `checks` |
+| `summary` | `object` | Recomputed aggregates: `eligible_source`, `all_files`, `net_repo_delta`, `by_category`, `action_counts`, `state_counts`, `fast_path_recommended`, `selected_redesign_cut`, `checks` (includes `differential_passed`, `differential_failed`, `differential_total`) |
 
 ## Capability Actions & Star States
 

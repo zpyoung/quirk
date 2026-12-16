@@ -6,7 +6,7 @@
 - [Stage 1 — Target & Capability Decomposition](#stage-1--target--capability-decomposition)
 - [Stage 2 — Redesign Pre-Pass](#stage-2--redesign-pre-pass)
 - [Stage 3 — Capability Scope Gate & Fast-Path](#stage-3--capability-scope-gate--fast-path)
-- [Stage 4 — Freeze Checks & Knock-Out Verification](#stage-4--freeze-checks--knock-out-verification)
+- [Stage 4 — Freeze Checks, Knock-Out & Differential Fuzzing](#stage-4--freeze-checks-knock-out--differential-fuzzing)
 - [Stage 5 — Firewalled Rewrite, Unification & Remeasure](#stage-5--firewalled-rewrite-unification--remeasure)
 - [Stage 6 — Verify & Deliver](#stage-6--verify--deliver)
 - [Calibration & Realistic Expectations](#calibration--realistic-expectations)
@@ -42,10 +42,11 @@ python3 "$S/shrink_state.py" remeasure \
   --worktree /tmp/code-shrinker/<slug>/cleanroom \
   --pass-label "Pass 1 (Clean-Room)" --tests "91/91" --cap-state wrote
 
-# 6. Update individual capability checks / notes / stage
+# 6. Update individual capability checks (including differential property fuzzing) / notes / stage
 python3 "$S/shrink_state.py" update \
   --state /tmp/code-shrinker/<slug>/state.json \
-  --stage 6 --status succeeded --sentence "..."
+  --cap <cap-id> --checks-passed 12 --checks-total 12 \
+  --differential '{"passed":250,"total":250,"seed":42,"engine":"fast-check"}'
 
 # 7. Export self-contained offline HTML report (zero network requests)
 python3 "$S/dashboard.py" export \
@@ -94,14 +95,47 @@ For each proposal, record `id`, `title`, `kind`, `capabilities`, `est_token_cut`
      - **Direct Refactor** (`direct`): automatically promoted to the primary CTA (`Direct Refactor (Recommended)`) when `summary.fast_path_recommended` is true (≤300 eligible source lines and 0 existing tests)—skips building an oversized scratch harness when targeted refactoring + approved redesigns deliver the main cut cleanly.
      - **Stop at Audit** (`audit_only`): export the audit & redesign report without touching code.
 
-## Stage 4 — Freeze Checks & Knock-Out Verification
+## Stage 4 — Freeze Checks, Knock-Out & Differential Fuzzing
 
-1. Create an isolated clean-room worktree at `target.base` (never edit the user's main checkout).
+1. Create two isolated worktrees (never edit the user's main checkout):
+   - `orig/` at `target.head` (read-only oracle reference; never shown to a clean-room Pass 1 Author).
+   - `cleanroom/` at `target.base` (or `target.head` in `direct` mode).
 2. Copy or synthesize behavioral checks **only for surviving capabilities** (`reduce`, `redesign`, `freeze`):
    - **Never freeze assertions for `remove`d capabilities.**
-   - **Adapt assertions for approved `tradeoff` redesigns** (e.g., if the user chose Option A to validate on `/upload` instead of Step 2, do not freeze Step 2 JS validator checks).
-3. Verify frozen checks pass on the original target (adapted for approved removals/tradeoffs).
-4. **Knock-out spot check:** Disable or revert at least one surviving capability in a copy (or run checks against `target.base`) and verify checks fail. Mark `gap: true` on any capability whose breakage is not caught.
+   - **Adapt assertions for approved `tradeoff` redesigns** (e.g., if the user chose to validate on `/upload` or `POST /validate`, do not freeze old sync client-validator assertions).
+3. **Differential property-based equivalence check (for pure capabilities):**
+   - Whenever a surviving `reduce` or `parity` `redesign` capability contains pure/deterministic logic (pricing/currency math, validators, formatters, parsers, graph/state-machine rules), write a short differential oracle comparing `orig(x)` against `shrunk(x)` on the **real target runtime** across **100+ deterministic seeded edge-case inputs** (`fast-check` in TS/JS, `Hypothesis` in Python, or a zero-dependency seeded generator).
+   - Cover boundary primitives explicitly (`0`, `-0`, `null`/`None`, `undefined`, empty strings/arrays, max/min ints, leap dates, non-ASCII, malformed shapes) and assert both deep output equality and matching error/exception behavior.
+   - Skip differential fuzzing for `remove`d capabilities, `tradeoff` redesigns whose I/O signature intentionally changed, and impure DOM/HTTP/DB glue (keep standard behavioral tests for those).
+   - Record results with `shrink_state.py update --cap <id> --differential '{"passed":250,"total":250,"seed":42,"engine":"seeded-fuzz"}'`.
+
+   ```typescript
+   // Example zero-dependency seeded differential oracle (run by verifier, never shown to Author)
+   import { expect, it } from "vitest";
+   import { summarize as origSummarize } from "../../orig/src/pricing";
+   import { summarize as shrunkSummarize } from "../../cleanroom/src/pricing";
+
+   function lcg(seed: number) {
+     let s = seed >>> 0;
+     return () => ((s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 0x100000000);
+   }
+
+   it("matches original across 250 seeded edge cases", () => {
+     const rand = lcg(42);
+     const edgePrices = [null, undefined, "", "0", "-0", "0.00", "9.995", "1000000.01", "NaN"];
+     for (let i = 0; i < 250; i++) {
+       const input = {
+         price: edgePrices[Math.floor(rand() * edgePrices.length)],
+         qty: [0, 1, 2, -1, 999][Math.floor(rand() * 5)],
+         currency: ["USD", "CAD", "JPY", ""][Math.floor(rand() * 4)],
+       };
+       expect(shrunkSummarize(input)).toStrictEqual(origSummarize(input));
+     }
+   });
+   ```
+
+4. Verify frozen checks pass on `orig/` (adapted for approved removals/tradeoffs).
+5. **Knock-out spot check:** Disable or revert at least one surviving capability in a copy (or run checks against `target.base`) and verify checks fail. Mark `gap: true` on any capability whose breakage is not caught.
 
 ## Stage 5 — Firewalled Rewrite, Unification & Remeasure
 
