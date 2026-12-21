@@ -1,21 +1,19 @@
 name: Release
 
 on:
-  # fork merges only get a write token under pull_request_target; never check out the PR head here
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   release:
-    if: github.event.pull_request.merged == true && !contains(github.event.pull_request.labels.*.name, 'skip-release')
     runs-on: ubuntu-latest
     env:
       TZ: America/Chicago
-      PR_NUMBER: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,21 +29,23 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # recompute from a fresh origin/main on every attempt so back-to-back merges each get their own version
+      # recompute from a fresh origin/main on every attempt so a merge that lands mid-run is released too
       - name: Stamp, commit and push
         run: |
           for attempt in 1 2 3 4 5; do
             git fetch origin main
             git reset --hard origin/main
-            if [ -n "$(git log -E --grep="^Release-PR: #${PR_NUMBER}\$" --format=%H)" ]; then
-              echo "PR #${PR_NUMBER} is already released"
+            gh pr list --state merged --base main --limit 200 \
+              --json number,title,body,labels,mergedAt,mergeCommit > "$RUNNER_TEMP/prs.json"
+            message="$(python3 bin/release.py --prs "$RUNNER_TEMP/prs.json")"
+            if [ -z "$message" ]; then
+              echo "Nothing to release"
               exit 0
             fi
-            version="$(python3 bin/release.py)"
             git add pyproject.toml .claude-plugin/plugin.json .claude-plugin/marketplace.json CHANGELOG.md
-            git commit -m "chore: bump version to ${version}" -m "Release-PR: #${PR_NUMBER}"
+            git commit -m "$message"
             if git push origin HEAD:main; then
-              echo "Released ${version}"
+              echo "Released: $message"
               exit 0
             fi
             echo "Push rejected (attempt ${attempt}); retrying"
