@@ -1,0 +1,53 @@
+{
+  "skill": "code-shrinker",
+  "queries": [
+    {
+      "query": "Shrink PR #412 by as much as possible without losing functionality or test coverage",
+      "should_trigger": true
+    },
+    {
+      "query": "Run code-shrinker on this branch against main and show me the capability map",
+      "should_trigger": true
+    },
+    {
+      "query": "Can we cut 50% of the code in MR !88 without weakening tests? Visualize what can be shrunk vs carried",
+      "should_trigger": true
+    },
+    {
+      "query": "Nanolize src/billing/ — freeze the tests first and do a clean-room rewrite in a worktree",
+      "should_trigger": true
+    },
+    {
+      "query": "How much bloat can we remove from my uncommitted changes right now? Count source tokens separately from lockfiles and tests",
+      "should_trigger": true
+    },
+    {
+      "query": "Minimize apps/web/src/components/Editor.tsx without breaking any existing tests",
+      "should_trigger": true
+    },
+    {
+      "query": "Review PR #412 for bugs, security issues, and missing edge-case tests",
+      "should_trigger": false
+    },
+    {
+      "query": "Tighten the wording in README.md so it is easier to scan",
+      "should_trigger": false
+    },
+    {
+      "query": "Explain this merge request to reviewers with an HTML walkthrough page",
+      "should_trigger": false
+    },
+    {
+      "query": "Clean up this 20-line helper function and rename its parameters",
+      "should_trigger": false
+    },
+    {
+      "query": "Build a standalone offline HTML dashboard showing our weekly latency metrics",
+      "should_trigger": false
+    },
+    {
+      "query": "Split this 1,200-line branch into three smaller stacked PRs",
+      "should_trigger": false
+    }
+  ]
+}
