@@ -73,6 +73,14 @@ def test_classify_path_buckets() -> None:
     assert shrink_state.classify_path("uv.lock") == "generated"
     assert shrink_state.classify_path("packages/app/pnpm-lock.yaml") == "generated"
     assert shrink_state.classify_path("docs/guide.md") == "docs"
+    assert shrink_state.classify_path("src/acp/acp-protocol.generated.ts") == "generated"
+    assert shrink_state.classify_path("web/api.generated.d.ts") == "generated"
+    assert shrink_state.classify_path("src/Schema.GENERATED.ts") == "generated"
+    assert shrink_state.classify_path("tests/api.generated.test.ts") == "generated"
+    assert shrink_state.classify_path("docs/api.generated.md") == "generated"
+    assert shrink_state.classify_path("config/schema.generated.json") == "generated"
+    assert shrink_state.classify_path("src/generated-report.ts") == "source"
+    assert shrink_state.classify_path("src/regenerated.ts") == "source"
 
 
 def test_init_range_and_update_lifecycle(tmp_path: Path) -> None:
@@ -149,6 +157,8 @@ def test_init_paths_and_working_tree(tmp_path: Path) -> None:
     doc_w = json.loads(st_working.read_text())
     assert [c["name"] for c in doc_w["capabilities"]] == ["extra.py"]
 
+    (repo / "src" / "schema.generated.ts").write_text("export const schema = 1;\n")
+
     st_paths = tmp_path / "paths.json"
     subprocess.run(
         [sys.executable, str(SHRINK_STATE), "init", "--state", str(st_paths), "--repo", str(repo), "--kind", "paths", "--target", "src"],
@@ -157,7 +167,9 @@ def test_init_paths_and_working_tree(tmp_path: Path) -> None:
         text=True,
     )
     doc_p = json.loads(st_paths.read_text())
-    assert {c["name"] for c in doc_p["capabilities"]} == {"app.py", "billing.py", "extra.py"}
+    assert {c["name"] for c in doc_p["capabilities"]} == {"app.py", "billing.py", "extra.py", "schema.generated.ts"}
+    generated = next(c for c in doc_p["capabilities"] if c["name"] == "schema.generated.ts")
+    assert (generated["category"], generated["action"], generated["state"], generated["carry"]) == ("generated", "freeze", "kept", True)
 
 
 def test_offline_html_export_is_self_contained_and_escapes_script_tags(tmp_path: Path) -> None:

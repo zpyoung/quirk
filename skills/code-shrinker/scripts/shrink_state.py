@@ -68,7 +68,7 @@ def classify_path(rel_path: str) -> str:
     name = low.rsplit("/", 1)[-1]
     ext = Path(name).suffix
 
-    if name in LOCKFILE_NAMES or ext in BINARY_EXTS or ".min." in name or "/dist/" in low or low.startswith("dist/"):
+    if name in LOCKFILE_NAMES or ext in BINARY_EXTS or ".min." in name or ".generated." in name or "/dist/" in low or low.startswith("dist/"):
         return "generated"
     if (
         "/__tests__/" in f"/{low}"
