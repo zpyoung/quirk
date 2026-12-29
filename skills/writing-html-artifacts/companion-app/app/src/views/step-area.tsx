@@ -9,6 +9,7 @@ import { HandOffView } from './hand-off'
 import { MockReviewView } from './mock-review'
 import { QuestionsView } from './questions'
 import { SpecReviewView } from './spec'
+import { StorybookView } from './storybook'
 import { WaitingView } from './waiting'
 
 /** Every agent HTML field of a step, so the kit libraries it needs load before any of it mounts. */
@@ -39,6 +40,8 @@ function renderStep(step: Step, props: Omit<ViewProps, 'step'>) {
       return <QuestionsView key={step.id} step={step} {...props} />
     case 'approaches':
       return <ApproachesView key={step.id} step={step} {...props} />
+    case 'storybook-review':
+      return <StorybookView key={`${step.id}/${step.revision}/${step.nonce}`} step={step} {...props} />
     case 'mock-review':
       return <MockReviewView key={step.id} step={step} {...props} />
     case 'design-section':
@@ -70,6 +73,6 @@ export function StepArea({ snapshot, token, actions, submittedStepId }: StepArea
   const draft: Draft | null | undefined = snapshot.draft
   const changed = new Set(step.changed?.blocks ?? [])
   return (
-    <KitProvider htmlParts={stepHtml(step)}>{renderStep(step, { changed, draft, actions, token })}</KitProvider>
+    <KitProvider htmlParts={stepHtml(step)}>{renderStep(step, { changed, draft, actions, token, threads: snapshot.threads })}</KitProvider>
   )
 }

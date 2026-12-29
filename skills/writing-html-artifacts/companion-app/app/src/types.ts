@@ -95,6 +95,7 @@ export type Step = StepCommon &
     | { kind: 'questions'; questions: Question[] }
     | { kind: 'approaches'; approaches: Approach[] }
     | { kind: 'mock-review'; version: number }
+    | { kind: 'storybook-review'; revision: string }
     | { kind: 'design-section'; index: number; total: number; sections: DesignSectionItem[] }
     | { kind: 'spec-review'; format: 'markdown'; spec_path: string; sections: SpecSection[] }
     | { kind: 'spec-review'; format: 'interactive' }

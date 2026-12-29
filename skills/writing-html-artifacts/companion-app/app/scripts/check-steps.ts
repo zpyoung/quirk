@@ -237,6 +237,15 @@ for (const file of files) {
   if (!/Brainstorm|Design/.test(withoutUx)) fail('rail', 'the other stages stopped rendering')
 }
 
+// Storybook metadata is loaded from protected evidence, not invented inside the step.
+{
+  const story: Step = { v: 1, id: 'story-review', nonce: 'n', stage: 'ux-review', kind: 'storybook-review', title: 'Project stories', revision: 'r1' }
+  const loading = render(snapshot(story))
+  if (!loading.includes('data-step-kind="storybook-review"') || !loading.includes('Preparing review')) fail('storybook', 'registered step does not show evidence loading')
+  if (!loading.includes('Skip review') || !loading.includes('Use offline review')) fail('storybook', 'missing non-approval fallback choices')
+  if (render(snapshot(story, { step_state: 'submitted' })).includes('data-step-kind="storybook-review"')) fail('storybook', 'submitted review remains actionable')
+}
+
 const waitingStatus: Status = { text: 'Checking approaches', progress: '2/3', interruptible: true, started_at: new Date().toISOString() }
 const waiting = render(snapshot(null, { status: waitingStatus }))
 if (!waiting.includes('Continue without the rest')) fail('waiting', 'no "Continue without the rest" button when interruptible')
@@ -251,5 +260,5 @@ if (failures.length) {
   console.error(`steps-check failed:\n${failures.map((f) => `  - ${f}`).join('\n')}`)
   process.exitCode = 1
 } else {
-  console.log(`steps-check passed: ${files.length} step fixtures plus waiting views rendered.`)
+  console.log(`steps-check passed: ${files.length} step fixtures plus Storybook loading and waiting views rendered.`)
 }
