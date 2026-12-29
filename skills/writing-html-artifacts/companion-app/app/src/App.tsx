@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import './views/storybook.css'
+import { reviewDuringRun } from './views/storybook-model'
 import { Theme } from '@astryxdesign/core/theme'
 import { neutralTheme } from '@astryxdesign/theme-neutral/built'
 import { readBoot } from './boot'
@@ -78,7 +80,7 @@ export default function App() {
     body = <FindingsPage run={run} round={new URLSearchParams(search).get('round') ?? ''} />
   } else if (!boot) body = <NotConnected />
   else if (!feed.snapshot) body = <Connecting paused={feed.paused} />
-  else if (page === 'run') {
+  else if (page === 'run' && !reviewDuringRun(search, step, feed.snapshot.step_state, submittedStepId)) {
     body = <RunPage snapshot={feed.snapshot} boot={boot} paused={feed.paused} headerExtras={<ThemeToggle />} />
   } else {
     body = (

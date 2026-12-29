@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@astryxdesign/core/Button'
 import { AgentHtml, Md, blockKey } from '../blocks'
-import type { Actions, Draft, Step } from '../types'
+import type { Actions, Draft, Step, Thread } from '../types'
 import { onTransportRecovered } from '../transport'
 import { createDraftGate, retryDelay } from './draft'
 
@@ -11,6 +11,7 @@ export interface ViewProps<S extends Step = Step> {
   draft: Draft | null | undefined
   actions: Actions
   token: string
+  threads?: Thread[]
 }
 
 /** Attributes for a commentable block: its stable id, plus a marker when the latest revision changed it. */
