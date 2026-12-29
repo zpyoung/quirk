@@ -5,12 +5,18 @@ import copy
 import hashlib
 import json
 import struct
+import sys
+import weakref
 import zlib
 from pathlib import Path
 
 import pytest
 
 from tests.test_companion_app_server import run, start_app, stop_app
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'skills/writing-html-artifacts/scripts'))
+from htmlkit import storybook  # noqa: E402
+from htmlkit.appstate import AppState  # noqa: E402
 
 
 def write(path, value):
@@ -291,12 +297,13 @@ def test_session_token_never_enters_public_report(app, tmp_path):
     register(app.session, source, expect=2)
 
 
-def test_explicit_theme_coverage_and_encoded_conditions(offline, tmp_path):
+@pytest.mark.parametrize('explicit_defaults', [False, True])
+def test_explicit_theme_coverage_and_encoded_conditions(offline, tmp_path, explicit_defaults):
     source = tmp_path / 'bundle'
     report = bundle(source)
     dark = dict(id='mobile-dark', width=390, height=844, theme='dark', args='label:Try again',
                 globals='theme:dark', themeReady='[data-theme="dark"]')
-    report['inventory'][0]['variants'] = [dark]
+    report['inventory'][0]['variants'] = (copy.deepcopy(DEFAULTS) if explicit_defaults else []) + [dark]
     row = copy.deepcopy(report['views'][1])
     row['variant'] = dark
     row['storyPath'] += '&args=label%3ATry%20again&globals=theme%3Adark'
@@ -466,3 +473,189 @@ def test_export_rejects_malformed_receipt_with_usage_error(app, tmp_path, damage
         receipt['v'] = True
     write(path, receipt)
     export(app.session, 'review-1', tmp_path / 'out', expect=2)
+
+
+@pytest.mark.parametrize('explicit', [False, True])
+def test_default_variant_declarations_preserve_inventory(offline, tmp_path, explicit):
+    source = tmp_path / 'bundle'
+    report = bundle(source)
+    if explicit:
+        # Order is immaterial, but the declarations themselves must be exact.
+        report['inventory'][0]['variants'] = copy.deepcopy(DEFAULTS[::-1])
+        write(source / 'report.json', report)
+    register(offline, source)
+    private = offline / 'state/storybook/review-1'
+    assert json.loads((private / 'report.json').read_bytes())['inventory'] == report['inventory']
+
+
+@pytest.mark.parametrize('variants', [
+    [DEFAULTS[0]], [DEFAULTS[1]],
+    DEFAULTS + [DEFAULTS[0]],
+    [dict(DEFAULTS[0], width=1200), DEFAULTS[1]],
+    [dict(DEFAULTS[0], args='label:changed'), DEFAULTS[1]],
+    [DEFAULTS[0], dict(DEFAULTS[1], theme='dark', globals='theme:dark', themeReady='.dark')],
+    [dict(id='dark', width=390, height=844, theme='dark')],
+    [dict(id='dark', width=390, height=844, theme='dark', globals='theme:dark')],
+    [dict(id='dark', width=390, height=844, theme='dark', themeReady='.dark')],
+    [dict(id='extra', width=390, height=844, theme='')],
+    [dict(id='extra', width=390, height=844, theme='default')] * 2,
+])
+def test_variant_input_rejects_partial_defaults_overrides_duplicates_and_invalid_themes(tmp_path, variants):
+    case = bundle(tmp_path / 'bundle')['inventory'][0]
+    case['variants'] = copy.deepcopy(variants)
+    with pytest.raises(storybook.StorybookError):
+        storybook.inventory_pairs([case])
+
+
+def test_registration_does_not_retain_all_inflated_screenshots(offline, tmp_path, monkeypatch):
+    source = tmp_path / 'bundle'
+    report = bundle(source)
+    original_case = copy.deepcopy(report['inventory'][0])
+    original_views = copy.deepcopy(report['views'])
+    for index in (1, 2):
+        case = dict(original_case, id=f'case-{index}', state=f'State {index}')
+        report['inventory'].append(case)
+        for original in original_views:
+            row = dict(original, **case)
+            data = png(row['variant']['width'], row['variant']['height'], color=index)
+            row['expected'] = hashlib.sha256(data).hexdigest()
+            write(source / 'images' / (row['expected'] + '.png'), data)
+            report['views'].append(row)
+    write(source / 'report.json', report)
+    decode, buffers, retained = storybook.decode_png, [], []
+
+    class Pixels(bytearray):
+        pass
+
+    def tracked_decode(data):
+        retained.append(sum(ref() is not None for ref in buffers))
+        width, height, rgba = decode(data)
+        pixels = Pixels(rgba)
+        buffers.append(weakref.ref(pixels))
+        return width, height, pixels
+
+    monkeypatch.setattr(storybook, 'decode_png', tracked_decode)
+    storybook.register(AppState(offline), source)
+    assert len(buffers) == 6  # All six distinct screenshots were actually validated.
+    assert max(retained) <= 1, 'registration accumulated decoded full-page RGBA buffers'
+    assert not any(ref() is not None for ref in buffers)
+
+
+def test_registered_consumers_never_decode_again_and_get_reads_only_its_target(app, tmp_path, monkeypatch):
+    source = tmp_path / 'bundle'
+    report = bundle(source)
+    state = AppState(app.session)
+    storybook.register(state, source)
+
+    def no_decode(_):
+        pytest.fail('registered evidence was decoded again under the app lock')
+
+    monkeypatch.setattr(storybook, 'decode_png', no_decode)
+    storybook.check_publish(state, 'review-1')
+    step = publish(app)
+    reads, read_file = [], storybook.read_file
+
+    def tracked_read(directory, name, limit):
+        reads.append(name)
+        return read_file(directory, name, limit)
+
+    monkeypatch.setattr(storybook, 'read_file', tracked_read)
+    for name in ['report.json', 'images/' + report['views'][0]['expected'] + '.png']:
+        reads.clear()
+        assert storybook.public_file(state, 'review-1/' + name)[0] == (source / name).read_bytes()
+        assert reads == ['registration.json', name]
+    reads.clear()
+    unregistered = png(1, 1)
+    extra = 'images/' + hashlib.sha256(unregistered).hexdigest() + '.png'
+    write(app.state / 'storybook/review-1' / extra, unregistered)
+    assert storybook.public_file(state, 'review-1/' + extra) is None
+    assert app.request('GET', '/_quirk/storybook/review-1/' + extra + '?t=' + app.token)[0] == 404
+    assert reads == ['registration.json']
+    with state.lock():
+        storybook.check_pin(state, {'block_id': 'story:review-1/checkout/mobile/x0-y0'})
+        storybook.check_verdict(state, state.snapshot()['step'], {'verdict': 'looks-right'})
+    assert submit(app, step, 'looks-right')[0] == 204
+    storybook.export(state, 'review-1', tmp_path / 'approved')
+
+
+@pytest.mark.parametrize('damage', ['missing-image', 'changed-image', 'symlink-image', 'sources'])
+def test_broken_evidence_isolated_on_get_but_blocks_submit_and_signed_export(app, tmp_path, damage):
+    source = tmp_path / 'bundle'
+    report = bundle(source)
+    register(app.session, source)
+    step = publish(app)
+    private = app.state / 'storybook/review-1'
+    image = 'images/' + report['views'][0]['expected'] + '.png'
+    target = private / ('sources.json' if damage == 'sources' else image)
+    original = target.read_bytes()
+
+    def break_evidence():
+        if damage == 'missing-image':
+            target.unlink()
+        elif damage == 'symlink-image':
+            target.unlink()
+            target.symlink_to(source / image)
+        else:
+            target.write_bytes(original + b'changed')
+
+    break_evidence()
+    base = '/_quirk/storybook/review-1/'
+
+    def get(name):
+        return app.request('GET', base + name + '?t=' + app.token)
+
+    status, data, _ = get('report.json')
+    assert status == 200
+    assert json.loads(data) == report
+    healthy = 'images/' + report['views'][1]['expected'] + '.png'
+    assert get(healthy)[0:2] == (200, (source / healthy).read_bytes())
+    assert get(image)[0] == (200 if damage == 'sources' else 404)
+    assert get('sources.json')[0] == 404
+    assert submit(app, step, 'looks-right')[0] == 400
+    if target.is_symlink():
+        target.unlink()
+    target.write_bytes(original)
+    assert submit(app, step, 'looks-right')[0] == 204
+    break_evidence()
+    export(app.session, 'review-1', tmp_path / 'out', expect=2)
+    assert not (tmp_path / 'out').exists()
+
+
+def test_comparison_rechecks_absence_of_sources_at_submit(app, tmp_path):
+    source = tmp_path / 'bundle'
+    bundle(source, mode='compare')
+    register(app.session, source)
+    step = publish(app)
+    write(app.state / 'storybook/review-1/sources.json', [])
+    assert submit(app, step, 'continue')[0] == 400
+
+
+@pytest.mark.parametrize('damage', ['inventory', 'mode'])
+def test_report_metadata_cannot_change_after_registration(app, tmp_path, damage):
+    source = tmp_path / 'bundle'
+    report = bundle(source)
+    register(app.session, source)
+    step = publish(app)
+    target = app.state / 'storybook/review-1/report.json'
+    if damage == 'inventory':
+        # Otherwise-valid explicit defaults must not replace the pinned declaration.
+        report['inventory'][0]['variants'] = copy.deepcopy(DEFAULTS)
+    else:
+        report['mode'] = 'compare'
+        for row in report['views']:
+            row.update(status='match', actual=row['expected'], changedPixels=0)
+    write(target, report)
+    assert app.request('GET', '/_quirk/storybook/review-1/report.json?t=' + app.token)[0] == 404
+    assert submit(app, step, 'looks-right')[0] == 400
+    target.write_bytes((source / 'report.json').read_bytes())
+    assert submit(app, step, 'looks-right')[0] == 204
+    write(target, report)
+    export(app.session, 'review-1', tmp_path / 'out', expect=2)
+    assert not (tmp_path / 'out').exists()
+
+
+def test_legacy_mock_review_keeps_normal_pins_and_submit_payloads(app):
+    step = app.step(dict(v=1, kind='mock-review', stage='ux-review', title='Offline review', version=1))
+    assert app.event('comment', {'block_id': 'mock:v1/home/default/cta/x10-y20', 'text': 'Keep this'})[0] == 204
+    assert app.request('GET', '/_quirk/mock/1?t=' + app.token)[0] == 200
+    assert app.event('submit', {'verdict': 'looks-right', 'visited': ['home'], 'marks': []}, nonce=step['nonce'])[0] == 204
