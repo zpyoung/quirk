@@ -2,7 +2,7 @@
 
 ## Status & amendments
 
-**Status:** Design and mock v1 approved. Logic spec awaiting sign-off.
+**Status:** Approved 2026-12-29, including mock v1.
 
 **Amendments:** None.
 
