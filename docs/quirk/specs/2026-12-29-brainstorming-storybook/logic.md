@@ -2,7 +2,7 @@
 
 ## Status & amendments
 
-**Status:** Approved 2026-12-29, including mock v1.
+**Status:** Approved 2026-12-29, including mock v1. Tech spec: [authored](tech.md) (crosses companion, capture and execution boundaries).
 
 **Amendments:** None.
 
