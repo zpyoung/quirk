@@ -53,7 +53,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 # the skill directory holds htmlkit and is not on sys.path when this file is run by path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from htmlkit import SKILL_DIR, assemble, mocks, resolve  # noqa: E402
+from htmlkit import SKILL_DIR, assemble, mocks, resolve, storybook  # noqa: E402
 from htmlkit.appstate import AppState, AppStateError  # noqa: E402
 from htmlkit import gitwatch, orca  # noqa: E402
 from htmlkit.fsutil import atomic_write, ensure_self_ignoring  # noqa: E402
@@ -507,6 +507,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._serve_review()
         elif self.server.app and path.startswith("/_quirk/mock/"):
             self._serve_mock(path[len("/_quirk/mock/") :])
+        elif self.server.app and path.startswith("/_quirk/storybook/"):
+            self._serve_storybook(path[len("/_quirk/storybook/") :])
         elif self.server.app and path == "/_quirk/run/diff":
             self._serve_run_diff()
         elif path.startswith("/_quirk/lib/"):
@@ -665,6 +667,20 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": "mock harness missing"})
             return
         self._reply(200, page.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _serve_storybook(self, rest: str) -> None:
+        given = parse_qs(urlsplit(self.path).query).get("t", [""])[0]
+        if not secrets.compare_digest(given.encode("utf-8"), self.server.token.encode("utf-8")):
+            self._json(403, {"error": "bad token"})
+            return
+        try:
+            result = storybook.public_file(self.server.app_state, rest)
+        except storybook.StorybookError:
+            result = None
+        if result is None:
+            self._reply(404, b"not found\n")
+        else:
+            self._reply(200, *result)
 
     def _serve_library(self, rest: str) -> None:
         parts = [unquote(p) for p in rest.split("/")]
@@ -859,8 +875,16 @@ class _Handler(BaseHTTPRequestHandler):
         if kind == "draft":
             app.save_draft(current["screen"], payload)
             return 204, None
-        if app.append_event(kind, payload, client_id, step=current["screen"]) is None:
+        evidence = None
+        if kind == "submit" and step.get("kind") == "storybook-review":
+            evidence = storybook.check_verdict(
+                app, step, payload, f"http://127.0.0.1:{self.server.bound_port}", self.server.token,
+            )
+        seq = app.append_event(kind, payload, client_id, step=current["screen"])
+        if seq is None:
             return 200, {"duplicate": True}
+        if evidence is not None and payload["verdict"] == "looks-right":
+            storybook.record_receipt(app, *evidence, seq)
         return 204, None
 
     def _record_run_event(
@@ -944,6 +968,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return 200, {"duplicate": True}
             app.append_chat("user", payload["text"], event_seq=seq)
             return 204, None
+        storybook.check_pin(app, payload)
         thread_id = app.add_comment(payload["block_id"], step_id, payload["text"], payload.get("thread_id"))
         stored = {"block_id": payload["block_id"], "text": payload["text"], "thread_id": thread_id}
         if app.append_event(kind, stored, client_id, step=step_id) is None:
@@ -1068,6 +1093,10 @@ def _submit_problem(step: dict, payload: dict) -> Optional[str]:
             if key in payload and not _mock_ids_ok(payload[key]):
                 return f"{key} must be a list of at most {MOCK_ID_LIST_MAX} screen ids matching [a-z0-9-]{{1,40}}"
     value = payload.get(field)
+    if kind == "storybook-review":
+        if not isinstance(value, str) or value not in ("looks-right", "needs-changes", "skip", "retry", "offline", "restore", "revise", "continue"):
+            return "invalid storybook verdict"
+        return None
     if kind == "questions":
         return _answers_problem(step, value)
     if kind == "approaches":
@@ -1612,7 +1641,15 @@ def _cmd_step(args: argparse.Namespace) -> int:
         return _field_error(exc, exc.field)
     if step["kind"] == "mock-review" and step["version"] not in app.mocks_index()["versions"]:
         return _field_error(ValueError(f"mock version {step['version']} is not registered"), "version")
-    written = app.write_step(step)
+    try:
+        with app.lock():
+            if step["kind"] == "storybook-review":
+                info = live_server_info(Path(args.session))
+                origin = f"http://127.0.0.1:{info['port']}" if info else None
+                storybook.registered(app, step["revision"], origin)
+            written = app.write_step(step)
+    except AppStateError as exc:
+        return _field_error(exc, exc.field)
     info = live_server_info(Path(args.session))
     _emit({**written, "url": info.get("url") if info else None})
     return EXIT_OK
@@ -1665,6 +1702,32 @@ def _cmd_review(args: argparse.Namespace) -> int:
         return _fail(f"cannot read {path}: {exc}")
     app.set_review(path)
     _emit({"review_url": "/_quirk/review"})
+    return EXIT_OK
+
+
+def _cmd_storybook(args: argparse.Namespace) -> int:
+    app = _app_session(args)
+    if app is None:
+        return EXIT_USAGE
+    try:
+        info = live_server_info(Path(args.session))
+        origin = f"http://127.0.0.1:{info['port']}" if info else None
+        result = storybook.register(app, Path(args.directory), origin)
+    except (AppStateError, OSError) as exc:
+        return _field_error(exc, getattr(exc, "field", "bundle"))
+    _emit(result)
+    return EXIT_OK
+
+
+def _cmd_storybook_export(args: argparse.Namespace) -> int:
+    app = _app_session(args)
+    if app is None:
+        return EXIT_USAGE
+    try:
+        result = storybook.export(app, args.revision, args.out)
+    except (AppStateError, OSError) as exc:
+        return _field_error(exc, getattr(exc, "field", "bundle"))
+    _emit(result)
     return EXIT_OK
 
 
@@ -1997,6 +2060,17 @@ def _build_parser() -> argparse.ArgumentParser:
     review.add_argument("session")
     review.add_argument("review_html", metavar="REVIEW_HTML")
     review.set_defaults(func=_cmd_review)
+
+    story = sub.add_parser("storybook", help="app mode: register immutable review evidence")
+    story.add_argument("session")
+    story.add_argument("directory", metavar="DIR")
+    story.set_defaults(func=_cmd_storybook)
+
+    story_export = sub.add_parser("storybook-export", help="app mode: export an approved review")
+    story_export.add_argument("session")
+    story_export.add_argument("--revision", required=True)
+    story_export.add_argument("--out", required=True, metavar="NEW_DIR")
+    story_export.set_defaults(func=_cmd_storybook_export)
 
     mock = sub.add_parser("mock", help="app mode: register a mock version for the UX review")
     mock.add_argument("session")

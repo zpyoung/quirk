@@ -184,6 +184,10 @@ class AppState:
         if "stage" in step and step["stage"] not in STAGES:
             raise AppStateError("stage")
         with self._locked():
+            registration = None
+            if kind == "storybook-review":
+                from . import storybook
+                registration = storybook.check_publish(self, step.get("revision"))
             nums = [
                 int(m.group(1))
                 for p in (self._dir / "steps").glob("*.json")
@@ -196,6 +200,8 @@ class AppState:
                 "current.json",
                 {"screen": step_id, "nonce": nonce, "shown_at": time.time(), "mode": "app"},
             )
+            if registration is not None:
+                storybook.bind_step(self, step["revision"], registration, step_id, nonce)
             self._tick()
             return {"step": step_id, "nonce": nonce}
 
