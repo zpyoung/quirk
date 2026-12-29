@@ -25,7 +25,8 @@ the user read and signed off on. It is never silently overridden downstream.
   - **Glossary** — terms and definitions a reader needs to follow the spec
   - **Status** — one line recording the spec's current state (e.g. "Draft", "Approved", "Tech spec: requested")
   - **Amendments** — under a `## Status & amendments` heading, a dated `**Amendments:**` log entry for any change to a locked decision made after approval
-- When the brainstorm signed off a UX mock, also include a **Screens** section. It links `mock/mock.html` and `mock/screens.md`, lists each screen and each of its states, and gives one acceptance item per screen and state (for example "Saved exports, empty state: matches mock"). Every gap in `screens.md` (a mocked element with no repo component) becomes an open question. When the review was skipped, record "UX review: skipped" in Decisions Locked instead and write no Screens section.
+- When the brainstorm approved a Storybook revision, include **Screens** using the [durable acceptance protocol](../brainstorming/references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code): link spec-relative `storybook/<revision>/approval.json`, report, every frozen image by screen/state/variant, and runnable source examples. Preserve the complete inventory and sample/environment/theme/shell/font conditions. Acceptance requires both execution paths to compare the actual built route against this bundle before completion and after relevant fixes; unverified blocks completion. A changed target requires explicit new visual sign-off, a fresh export and a dated amendment linking both revisions and the approved changed pairs; preserve untouched approvals using `--previous`/`--updated`, then recheck. No sketch or unavailable UI grants exact approval.
+- Only when the brainstorm signed off an **offline UX mock**, include a **Screens** section linking `mock/mock.html` and `mock/screens.md`, listing each screen/state with an acceptance item (for example "Saved exports, empty state: matches mock"). Every gap in `screens.md` becomes an open question. This is a neutral sketch, not exact image acceptance. When the review was skipped, record "UX review: skipped" in Decisions Locked instead and write no Screens section.
 - Commit the logic spec to git
 
 ## Logic-spec self-review
@@ -37,7 +38,7 @@ After writing the logic spec, look at it with fresh eyes:
 3. **Scope check:** Is this focused enough for a single implementation plan, or does it need decomposition?
 4. **Ambiguity check:** Could any requirement be interpreted two different ways? If so, pick one and make it explicit.
 5. **Example check:** Does every example agree with its Then, and is each open `[ASK]` a question the design didn't already answer? See [scenario-examples.md](scenario-examples.md#self-review-check).
-6. **Screens check:** When a mock was signed off, does the Screens section cover every screen and state in `mock/screens.md`, each with an acceptance item, and is every gap an open question?
+6. **Screens check:** For Storybook, does Screens link the exported receipt, runnable sources and every image by state/variant, preserve full inventory/conditions, and require actual-route comparison and scoped reapproval per the [operational reference](../brainstorming/references/storybook.md)? For an offline mock, does it cover every screen/state in `mock/screens.md` with an acceptance item and every gap as an open question? Never conflate the two paths.
 
 Fix any issues inline. No need to re-review — just fix and move on.
 
