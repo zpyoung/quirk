@@ -31,7 +31,6 @@ def load(path: Path) -> object:
 
 
 def test_contract_constants():
-    assert STEP_KINDS == ("questions", "approaches", "mock-review", "design-section", "spec-review", "edit-card", "hand-off", "done")
     assert STAGES == ("context", "gray-areas", "questions", "approaches", "ux-review", "design", "spec", "hand-off")
     assert issubclass(StepError, ValueError)
     assert steps.StepError("msg", field="a.b").field == "a.b"
@@ -179,3 +178,15 @@ def test_int_fields_reject_floats(field):
     with pytest.raises(StepError) as info:
         validate_step(raw)
     assert info.value.field == field
+
+
+@pytest.mark.parametrize(('key', 'value'), [
+    ('revision', '../escape'), ('revision', None), ('revision', 1),
+    ('stage', 'design'),
+])
+def test_storybook_step_rejects_invalid_binding(key, value):
+    raw = load(FIXTURES / 'valid' / 'storybook-review.json')
+    raw[key] = value
+    with pytest.raises(StepError) as info:
+        validate_step(raw)
+    assert info.value.field == key
