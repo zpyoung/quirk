@@ -149,11 +149,20 @@ def inventory_pairs(inventory):
         seen_states.add(state)
         for proposed in sequence(case['proposed'], 100):
             text(proposed, 'proposed')
-        variants = list(DEFAULTS) + sequence(case.get('variants', []), 40)
-        for v in variants:
+        requested = sequence(case.get('variants', []), 40)
+        defaults = {v['id']: v for v in DEFAULTS}
+        supplied = set()
+        for v in requested:
             variant(v)
+            require(v['id'] not in supplied, "duplicate variant ID")
+            supplied.add(v['id'])
+            if v['id'] in defaults:
+                require(v == defaults[v['id']], "default variants cannot be overridden")
+        explicit_defaults = supplied & defaults.keys()
+        require(not explicit_defaults or explicit_defaults == defaults.keys(), "explicit defaults require both desktop and mobile")
+        variants = list(DEFAULTS) + [v for v in requested if v['id'] not in defaults]
+        for v in variants:
             pair = (case['id'], v['id'])
-            require(pair not in pairs, "duplicate variant ID")
             pairs[pair] = (case, v)
     require(len(pairs) <= 1000, "too many views")
     return pairs
@@ -276,8 +285,23 @@ class Bundle:
         return {name: sha(data) for name, data in self.files.items()}
 
 
-def validate_bundle(directory, companion_origin=None, token=None):
-    files = {'report.json': read_file(directory, 'report.json', JSON_LIMIT)}
+def _png_fingerprint(data):
+    # Keep only dimensions and a decoded-pixel digest, never an aggregate of RGBA
+    # buffers. Different PNG encodings of the same pixels must still compare equal.
+    width, height, rgba = decode_png(data)
+    return width, height, sha(rgba)
+
+
+def validate_bundle(directory, companion_origin=None, token=None, *, _pinned=None):
+    # Only registered() supplies pins from the private registration. Identical bytes
+    # retain their initial pixel validation; later consumers must not decode again.
+    def evidence(name, limit):
+        data = read_file(directory, name, limit)
+        if _pinned is not None:
+            require(sha(data) == _pinned.get(name), "registered evidence has changed")
+        return data
+
+    files = {'report.json': evidence('report.json', JSON_LIMIT)}
     report = parse(files['report.json'])
     keys(report, {'v', 'revision', 'mode', 'origin', 'environment', 'inventory', 'views'})
     require(type(report['v']) is int and report['v'] == 1, "v must be integer 1")
@@ -330,14 +354,16 @@ def validate_bundle(directory, companion_origin=None, token=None):
             require(isinstance(digest, str) and DIGEST.fullmatch(digest), "invalid image digest")
             name = f'images/{digest}.png'
             if name not in files:
-                files[name] = read_file(directory, name, IMAGE_LIMIT)
+                files[name] = evidence(name, IMAGE_LIMIT)
                 require(sha(files[name]) == digest, "image digest mismatch")
-                decoded[digest] = decode_png(files[name])
                 require(sum(map(len, files.values())) <= TOTAL_LIMIT, "bundle too large")
-            width, height, _ = decoded[digest]
-            if key == 'expected' or mode == 'review' or status == 'match':
-                require((width, height) == (expected_variant['width'], expected_variant['height']), "PNG viewport mismatch")
-        if mode == 'compare' and status in ('match', 'changed'):
+                if _pinned is None:
+                    decoded[digest] = _png_fingerprint(files[name])
+            if _pinned is None:
+                width, height, _ = decoded[digest]
+                if key == 'expected' or mode == 'review' or status == 'match':
+                    require((width, height) == (expected_variant['width'], expected_variant['height']), "PNG viewport mismatch")
+        if _pinned is None and mode == 'compare' and status in ('match', 'changed'):
             expected, actual = decoded[view['expected']], decoded[view['actual']]
             require((expected == actual) == (status == 'match'), "comparison status contradicts pixels")
             if status == 'changed':
@@ -346,13 +372,15 @@ def validate_bundle(directory, companion_origin=None, token=None):
                         "diff dimensions do not cover the compared images")
     require(seen == pairs.keys(), "incomplete inventory coverage")
     if report['mode'] == 'review':
-        files['sources.json'] = read_file(directory, 'sources.json', JSON_LIMIT)
+        files['sources.json'] = evidence('sources.json', JSON_LIMIT)
         sources = parse(files['sources.json'])
         source_entries(sources)
         if token:
             require(token not in json.dumps(sources, ensure_ascii=False), "session token in sources")
     else:
         require(not os.path.lexists(Path(directory) / 'sources.json'), "comparison must not carry sources")
+    if _pinned is not None:
+        require(files.keys() == _pinned.keys(), "registered evidence inventory has changed")
     return Bundle(report, files)
 
 
@@ -392,13 +420,25 @@ def register(app, directory, companion_origin=None):
     return {'revision': revision, 'report_url': f'/_quirk/storybook/{revision}/report.json'}
 
 
+def _registration(app, revision):
+    registration = parse(read_file(revision_dir(app, revision), 'registration.json', JSON_LIMIT))
+    keys(registration, {'v', 'revision', 'hashes'}, {'step', 'nonce'})
+    require(type(registration['v']) is int and registration['v'] == 1
+            and registration['revision'] == revision, "invalid registration")
+    hashes = registration['hashes']
+    require(isinstance(hashes, dict) and 'report.json' in hashes, "invalid registration hashes")
+    for name, digest in hashes.items():
+        require(re.fullmatch(r'report\.json|sources\.json|images/[0-9a-f]{64}\.png', name)
+                and isinstance(digest, str) and DIGEST.fullmatch(digest), "invalid registration hash")
+    return registration
+
+
 def registered(app, revision, companion_origin=None, token=None):
     directory = revision_dir(app, revision)
-    registration = parse(read_file(directory, 'registration.json', JSON_LIMIT))
-    require(isinstance(registration, dict) and registration.get('revision') == revision, "invalid registration")
+    registration = _registration(app, revision)
     token = token or (app.token() if (app._dir / 'token').exists() else None)
-    bundle = validate_bundle(directory, companion_origin, token)
-    require(bundle.report['revision'] == revision and bundle.hashes == registration.get('hashes'), "registered evidence has changed")
+    bundle = validate_bundle(directory, companion_origin, token, _pinned=registration['hashes'])
+    require(bundle.report['revision'] == revision, "registered evidence has changed")
     return bundle, registration
 
 
@@ -418,9 +458,17 @@ def public_file(app, rest):
     if not match:
         return None
     with app.lock():
-        bundle, _ = registered(app, match[1])
-        data = bundle.files.get(match[2])
-        return (data, 'image/png' if match[2].endswith('.png') else 'application/json; charset=utf-8') if data is not None else None
+        revision, name = match.groups()
+        registration = _registration(app, revision)
+        digest = registration['hashes'].get(name)
+        if digest is None:
+            return None
+        # A broken sibling must not hide the remaining frozen views or report.
+        # Sign-off/export still use registered() to verify the entire pinned set.
+        image = name.endswith('.png')
+        data = read_file(revision_dir(app, revision), name, IMAGE_LIMIT if image else JSON_LIMIT)
+        require(sha(data) == digest, "registered evidence has changed")
+        return data, 'image/png' if image else 'application/json; charset=utf-8'
 
 
 def open_bundle(app, step, companion_origin=None, token=None):
