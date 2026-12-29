@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #d6d6d0;
+  --text: #1c1c1a;
+  --muted: #62625c;
+  --accent: #2f5fd0;
+  --accent-text: #ffffff;
+  --accent-soft: #e4ebfb;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d6;
+  --danger: #b3261e;
+  --ok: #1f7a3d;
+  --change: #c2410c;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --surface-2: #2a2a27;
+    --border: #3d3d38;
+    --text: #ececE8;
+    --muted: #a5a59d;
+    --accent: #7ba0ff;
+    --accent-text: #0d1424;
+    --accent-soft: #232c45;
+    --warn: #f0c36a;
+    --warn-soft: #3a2f14;
+    --danger: #ff8a80;
+    --ok: #6fd08c;
+    --change: #fb923c;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, select, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+[hidden] { display: none !important; }
+
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.banner {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  font-weight: 600;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.chip {
+  display: inline-block;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); position: relative; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.status { color: var(--muted); font-size: 13px; margin-left: auto; min-height: 1.4em; }
+.status.error { color: var(--danger); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+.rail {
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 10px 10px 16px;
+}
+.rail h2 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 4px 6px; }
+.rail h2:first-child { margin-top: 2px; }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+.screen-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.screen-item.current { background: var(--accent-soft); }
+.screen-item > button.go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+}
+.screen-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--muted); align-self: center; }
+.dot.visited { background: var(--ok); border-color: var(--ok); }
+.count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.mark { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); padding-right: 6px; cursor: pointer; }
+.note { color: var(--muted); font-size: 12px; margin: 2px 8px 4px; }
+.skipped li { margin: 2px 8px; font-size: 12px; color: var(--muted); }
+.pin-row { border: 1px solid var(--border); border-radius: 8px; margin: 0 2px 6px; background: var(--surface); }
+.pin-row.selected { border-color: var(--accent); }
+.pin-row > button.head { width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; display: block; }
+.pin-row .meta { color: var(--muted); font-size: 12px; }
+.badge { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--surface-2); border: 1px solid var(--border); margin-left: 4px; white-space: nowrap; }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.badge.ok { color: var(--ok); }
+.thread { padding: 0 8px 8px; }
+.msg { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.agent { background: var(--accent-soft); }
+.msg .who { display: block; font-size: 11px; color: var(--muted); }
+.msg.last-reply { outline: 2px solid var(--ok); }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 12px; background: var(--surface-2); }
+.frame-box { position: relative; width: 100%; max-width: 100%; height: 100%; min-height: 360px; background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px var(--border), 0 1px 4px rgba(0,0,0,0.12); }
+.frame-box.mobile { width: 390px; }
+.frame-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; border-radius: 6px; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 6px; }
+.box { position: absolute; pointer-events: none; border-radius: 2px; }
+.box.hover { outline: 2px solid var(--accent); outline-offset: 0; background: rgba(47, 95, 208, 0.08); }
+.box.changed { outline: 2px dashed var(--change); outline-offset: 1px; }
+.box .tag { position: absolute; left: 0; top: -20px; background: var(--accent); color: var(--accent-text); font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.box.changed .tag { background: var(--change); color: #fff; }
+.pin {
+  position: absolute;
+  pointer-events: auto;
+  width: 26px; height: 26px; padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--accent); color: var(--accent-text); border: 2px solid #fff;
+  font-weight: 700; font-size: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.pin:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.pin.resolved { background: var(--ok); color: #fff; }
+.pin.selected { outline: 3px solid var(--text); }
+.pop {
+  position: absolute;
+  pointer-events: auto;
+  width: min(300px, calc(100% - 16px));
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 10px;
+  z-index: 5;
+}
+.pop h3 { margin: 0 0 6px; font-size: 13px; }
+.pop textarea { width: 100%; min-height: 76px; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.pop .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; align-items: center; }
+.pop .err { color: var(--danger); font-size: 12px; margin-right: auto; }
+
+.verdict { background: var(--surface); border-top: 1px solid var(--border); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.verdict .spacer { flex: 1; }
+.verdict .panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.verdict .panel textarea { width: 100%; min-height: 64px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.verdict .panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.verdict .err { color: var(--danger); }
+.verdict .info { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .stage { padding: 6px; }
+  .frame-box.mobile { width: 390px; max-width: 100%; }
+  .status { margin-left: 0; flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="banner" hidden></div>
+  <header class="bar" id="toolbar">
+    <span class="chip" id="version-chip"></span>
+    <label id="version-wrap" hidden>Version <select id="version-picker" aria-label="Mock version"></select></label>
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mode-interact" aria-pressed="true">Interact</button>
+      <button type="button" id="mode-comment" aria-pressed="false">Comment</button>
+    </div>
+    <div class="seg" role="group" aria-label="Viewport">
+      <button type="button" id="vp-desktop" aria-pressed="true">Desktop</button>
+      <button type="button" id="vp-mobile" aria-pressed="false">Mobile 390px</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="show-changes"> Show changes</label>
+    <div class="seg" role="group" aria-label="State" id="state-switch" hidden></div>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </header>
+  <div class="body">
+    <nav class="rail" id="rail" aria-label="Screens"></nav>
+    <main class="stage">
+      <div class="frame-box" id="frame-box">
+        <iframe id="mock-frame" title="Mock under review"></iframe>
+        <div class="overlay" id="overlay">
+          <div id="layer-changes"></div>
+          <div id="layer-hover"></div>
+          <div id="layer-pins"></div>
+          <div id="layer-pop"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <footer class="verdict" id="verdict" hidden></footer>
+</div>
+<script id="quirk-mock-boot" type="application/json">{"mode":"offline","version":1,"latest":1,"versions":[1],"revision":"e70694507bb9b035","screens":{"ui_layer":true,"screens":[{"id":"scene","title":"Story preview","purpose":"Try a full-page checkout story with sample data and recover from an unavailable preview.","states":["ready","processing","declined","empty","loading","error"],"elements":[{"pin":"source","label":"Story source and example status","component":"MockReviewView"},{"pin":"preview","label":"Full-page story surface","component":null},{"pin":"pay","label":"Sample action in the story","component":"mock-harness #mock-frame"},{"pin":"notice","label":"Proposed component label","component":null},{"pin":"recovery","label":"Setup or retry","component":"Button"},{"pin":"coverage","label":"Inspect approval images","component":"Button"}]},{"id":"images","title":"Approval images","purpose":"Check the exact states and sizes that sign-off will freeze beside the runnable stories.","states":["ready","empty","loading","error"],"elements":[{"pin":"coverage-list","label":"Story and image coverage","component":null},{"pin":"inspect","label":"Inspect a sample image","component":null},{"pin":"conditions","label":"Comparison conditions","component":"StepFrame"},{"pin":"retry","label":"Recover incomplete captures","component":"Button"},{"pin":"next","label":"See the example app comparison","component":"Button"}]},{"id":"compare","title":"App comparison","purpose":"Review a visual mismatch in the built app and choose whether to restore the approved look or review a revision.","states":["changed","match","empty","loading","error"],"elements":[{"pin":"result","label":"Comparison result","component":"StepFrame"},{"pin":"pair","label":"Approved versus implemented image","component":null},{"pin":"resolution","label":"Resolve a difference","component":"Button"},{"pin":"return","label":"Return to the reviewed view","component":"Button"}]}]},"changed":[],"mock_html":"\u003c!doctype html>\n\u003c!-- quirk-html-artifact {\"schema\": 1, \"template\": \"report\", \"template_level\": \"builtin\", \"tier\": 1, \"tier_signal\": \"judgment: The companion handles the three screens; simple local controls demonstrate the workflow.\", \"mode\": \"offline\", \"libraries\": {\"simple-css\": \"2.3.7\", \"alpine\": \"3.17.4\"}, \"sidecar\": null, \"built_at\": \"2026-12-29T16:49:28Z\", \"quirk_version\": \"2026.11.16\", \"layout\": \"explainer\"} -->\n\u003c!-- license: simple-css 2.3.7 MIT | Copyright (c) 2020 Simple.css (Kev Quirk) -->\n\u003c!-- license: alpine 3.17.4 MIT | Copyright (c) Caleb Porzio -->\n\u003chtml lang=\"en\">\n\u003chead>\n\u003cmeta charset=\"utf-8\">\n\u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\u003ctitle>Checkout review\u003c/title>\n\u003cstyle data-quirk-lib=\"simple-css@2.3.7\">:root{--sans-font:-apple-system,BlinkMacSystemFont,\"Avenir Next\",Avenir,\"Nimbus Sans L\",Roboto,\"Noto Sans\",\"Segoe UI\",Arial,Helvetica,\"Helvetica Neue\",sans-serif;--mono-font:Consolas,Menlo,Monaco,\"Andale Mono\",\"Ubuntu Mono\",monospace;--standard-border-radius:5px;--border-width:1px;--bg:#fff;--accent-bg:#f5f7ff;--text:#212121;--text-light:#585858;--border:#898ea4;--accent:#0d47a1;--accent-hover:#1266e2;--accent-text:var(--bg);--code:#d81b60;--preformatted:#444;--marked:#fd3;--disabled:#efefef}@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#212121;--accent-bg:#2b2b2b;--text:#dcdcdc;--text-light:#ababab;--accent:#ffb300;--accent-hover:#ffe099;--accent-text:var(--bg);--code:#f06292;--preformatted:#ccc;--disabled:#111}img,video{opacity:.8}}*,:before,:after{box-sizing:border-box}textarea,select,input,progress{-webkit-appearance:none;-moz-appearance:none;appearance:none}html{font-family:var(--sans-font);scroll-behavior:smooth}body{color:var(--text);background-color:var(--bg);grid-template-columns:1fr min(45rem,90%) 1fr;margin:0;font-size:1.15rem;line-height:1.5;display:grid}body>*{grid-column:2}body>header{background-color:var(--accent-bg);border-bottom:var(--border-width)solid var(--border);text-align:center;grid-column:1/-1;padding:0 .5rem 2rem}body>header>:only-child{margin-block-start:2rem}body>header h1{max-width:1200px;margin:1rem auto}body>header p{max-width:40rem;margin:1rem auto}main{padding-top:1.5rem}body>footer{color:var(--text-light);text-align:center;border-top:var(--border-width)solid var(--border);margin-top:4rem;padding:2rem 1rem 1.5rem;font-size:.9rem}h1{font-size:3rem}h2{margin-top:3rem;font-size:2.6rem}h3{margin-top:3rem;font-size:2rem}h4{font-size:1.44rem}h5{font-size:1.15rem}h6{font-size:.96rem}p{margin:1.5rem 0}p,h1,h2,h3,h4,h5,h6{overflow-wrap:break-word}h1,h2,h3{line-height:1.1}@media only screen and (width\u003c=720px){h1{font-size:2.5rem}h2{font-size:2.1rem}h3{font-size:1.75rem}h4{font-size:1.25rem}}a,a:visited{color:var(--accent)}a:hover{text-decoration:none}button,.button,a.button,input[type=submit],input[type=reset],input[type=button]{border:var(--border-width)solid var(--accent);background-color:var(--accent);color:var(--accent-text);padding:.5rem .9rem;line-height:normal;text-decoration:none}.button[aria-disabled=true],input:disabled,textarea:disabled,select:disabled,button[disabled]{cursor:not-allowed;background-color:var(--disabled);border-color:var(--disabled);color:var(--text-light)}input[type=range]{padding:0}abbr[title]{cursor:help;text-decoration-line:underline;text-decoration-style:dotted}button:enabled:hover,.button:not([aria-disabled=true]):hover,input[type=submit]:enabled:hover,input[type=reset]:enabled:hover,input[type=button]:enabled:hover{background-color:var(--accent-hover);border-color:var(--accent-hover);cursor:pointer}.button:focus-visible,button:focus-visible:where(:enabled),input:enabled:focus-visible:where([type=submit],[type=reset],[type=button]){outline:2px solid var(--accent);outline-offset:1px}header nav{padding:1rem 0 0;font-size:1rem;line-height:2}header nav ul,header nav ol{flex-flow:wrap;place-content:space-around center;align-items:center;margin:0;padding:0;list-style-type:none;display:flex}header nav ul li,header nav ol li{display:inline-block}header nav a,header nav a:visited{border:var(--border-width)solid var(--border);border-radius:var(--standard-border-radius);color:var(--text);margin:0 .5rem 1rem;padding:.1rem 1rem;text-decoration:none;display:inline-block}header nav a:hover,header nav a.current,header nav a[aria-current=page],header nav a[aria-current=true]{border-color:var(--accent);color:var(--accent);cursor:pointer}@media only screen and (width\u003c=720px){header nav a{border:none;padding:0;line-height:1;text-decoration:underline}}aside,details,pre,progress{background-color:var(--accent-bg);border:var(--border-width)solid var(--border);border-radius:var(--standard-border-radius);margin-bottom:1rem}aside{float:right;width:30%;margin-inline-start:15px;padding:0 15px;font-size:1rem}[dir=rtl] aside{float:left}@media only screen and (width\u003c=720px){aside{float:none;width:100%;margin-inline-start:0}}article,fieldset,dialog{border:var(--border-width)solid var(--border);border-radius:var(--standard-border-radius);margin-bottom:1rem;padding:1rem}article h2:first-child,section h2:first-child,article h3:first-child,section h3:first-child{margin-top:1rem}section{border-top:var(--border-width)solid var(--border);border-bottom:var(--border-width)solid var(--border);margin:3rem 0;padding:2rem 1rem}section+section,section:first-child{border-top:0;padding-top:0}section+section{margin-top:0}section:last-child{border-bottom:0;padding-bottom:0}details{padding:.7rem 1rem}summary{cursor:pointer;word-break:break-all;margin:-.7rem -1rem;padding:.7rem 1rem;font-weight:700}details[open]>summary+*{margin-top:0}details[open]>summary{margin-bottom:.5rem}details[open]>:last-child{margin-bottom:0}table{border-collapse:collapse;margin:1.5rem 0}figure>table{width:max-content;margin:0}td,th{border:var(--border-width)solid var(--border);text-align:start;padding:.5rem}th{background-color:var(--accent-bg);font-weight:700}tr:nth-child(2n){background-color:var(--accent-bg)}table caption{margin-bottom:.5rem;font-weight:700}textarea,select,input,button,.button{font-size:inherit;border-radius:var(--standard-border-radius);box-shadow:none;max-width:100%;margin-bottom:.5rem;padding:.5em;font-family:inherit;display:inline-block}textarea,select,input{color:var(--text);background-color:var(--bg);border:var(--border-width)solid var(--border)}label{display:block}textarea:not([cols]){width:100%}select:not([multiple]){background-image:linear-gradient(45deg,transparent 49%,var(--text)51%),linear-gradient(135deg,var(--text)51%,transparent 49%);background-position:calc(100% - 15px),calc(100% - 10px);background-repeat:no-repeat;background-size:5px 5px,5px 5px;padding-inline-end:25px}[dir=rtl] select:not([multiple]){background-position:10px,15px}input[type=checkbox],input[type=radio]{vertical-align:middle;width:min-content;position:relative}input[type=checkbox]+label,input[type=radio]+label{display:inline-block}input[type=radio]{border-radius:100%}input[type=checkbox]:checked,input[type=radio]:checked{background-color:var(--accent)}input[type=checkbox]:checked:after{content:\" \";border-right:solid var(--bg).08em;border-bottom:solid var(--bg).08em;background-color:#0000;border-radius:0;width:.2em;height:.4em;font-size:1.8em;position:absolute;top:.04em;left:.18em;transform:rotate(45deg)}input[type=radio]:checked:after{content:\" \";background-color:var(--bg);border-radius:100%;width:.3em;height:.3em;font-size:1.8em;position:absolute;top:.125em;left:.125em}@media only screen and (width\u003c=720px){textarea,select,input{width:100%}}input[type=color]{height:2.5rem;padding:.2rem}input[type=file]{border:0}hr{height:var(--border-width);background:var(--border);border:none;margin:1rem auto}mark{border-radius:var(--standard-border-radius);background-color:var(--marked);color:#000;padding:2px 5px}mark a{color:#0d47a1}img,video{border-radius:var(--standard-border-radius);max-width:100%;height:auto}figure{margin:0;display:block;overflow-x:auto}figure>img,figure>picture>img{margin-inline:auto;display:block}figcaption{text-align:center;color:var(--text-light);margin-block:1rem;font-size:.9rem;position:sticky;left:0}blockquote{border-inline-start:.35rem solid var(--accent);color:var(--text-light);margin-block:2rem;margin-inline:2rem 0;padding:.4rem .8rem;font-style:italic}cite{color:var(--text-light);font-size:.9rem;font-style:normal}dt{color:var(--text-light)}code,pre,pre span,kbd,samp{font-family:var(--mono-font);color:var(--code)}kbd{color:var(--preformatted);border:var(--border-width)solid var(--preformatted);border-bottom:3px solid var(--preformatted);border-radius:var(--standard-border-radius);padding:.1rem .4rem}pre{max-width:100%;color:var(--preformatted);padding:1rem 1.4rem;overflow:auto}pre code{color:var(--preformatted);background:0 0;margin:0;padding:0}progress{width:100%}progress:indeterminate{background-color:var(--accent-bg)}progress::-webkit-progress-bar{border-radius:var(--standard-border-radius);background-color:var(--accent-bg)}progress::-webkit-progress-value{border-radius:var(--standard-border-radius);background-color:var(--accent)}progress::-moz-progress-bar{border-radius:var(--standard-border-radius);background-color:var(--accent);transition-property:width;transition-duration:.3s}progress:indeterminate::-moz-progress-bar{background-color:var(--accent-bg)}dialog{background-color:var(--bg);max-width:40rem;margin:auto}dialog::backdrop{background-color:var(--bg);opacity:.8}@media only screen and (width\u003c=720px){dialog{max-width:calc(100vw - 2rem)}}sup,sub{vertical-align:baseline;position:relative}sup{top:-.4em}sub{top:.3em}.notice{background:var(--accent-bg);border:var(--border-width)solid var(--border);border-radius:var(--standard-border-radius);margin:2rem 0;padding:1.5rem}@media print{@page{margin:1cm}body{display:block}body>header{background-color:unset}body>header nav,body>footer{display:none}article{border:none;padding:0}a[href^=http]:after{content:\" \u003c\" attr(href)\">\"}abbr[title]:after{content:\" (\" attr(title)\")\"}a{text-decoration:none}p{widows:3;orphans:3}hr{border-top:var(--border-width)solid var(--border)}mark{border:var(--border-width)solid var(--border)}pre,table,figure,img,svg{break-inside:avoid}pre code{white-space:pre-wrap}}\u003c/style>\n\u003cstyle>\n:root {\n  --q-color-bg: #fbfaf8;\n  --q-color-surface: #f1eee7;\n  --q-color-text: #1d1c1a;\n  --q-color-text-muted: #57534b;\n  --q-color-border: #d9d4c9;\n  --q-color-accent: #0a6464;\n  --q-color-accent-text: #ffffff;\n  --q-color-good: #1b6a38;\n  --q-color-warn: #85500a;\n  --q-color-critical: #b3261e;\n  --q-color-focus: #1a5fb4;\n  --q-color-chart-1: #c18600;\n  --q-color-chart-2: #4999c6;\n  --q-color-chart-3: #009e73;\n  --q-color-chart-4: #9c942b;\n  --q-color-chart-5: #0072b2;\n  --q-color-chart-6: #d55e00;\n  --q-color-chart-7: #c8779d;\n  --q-color-chart-8: #1d1c1a;\n  --q-color-syntax-keyword: #a3214f;\n  --q-color-syntax-string: #1d6b3a;\n  --q-color-syntax-number: #9a4a00;\n  --q-color-syntax-comment: #5f5a51;\n  --q-color-syntax-name: #1a56a6;\n  --q-font-sans: system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif;\n  --q-font-mono: ui-monospace, \"SF Mono\", Menlo, Consolas, \"Liberation Mono\", monospace;\n  --q-font-display: ui-serif, Georgia, \"Iowan Old Style\", \"Times New Roman\", serif;\n  --q-size-body: 17px;\n  --q-size-small: 14px;\n  --q-size-h1: 2.25rem;\n  --q-size-h2: 1.75rem;\n  --q-size-h3: 1.35rem;\n  --q-size-h4: 1.1rem;\n  --q-size-leading: 1.6;\n  --q-size-leading-tight: 1.25;\n  --q-space-1: 4px;\n  --q-space-2: 8px;\n  --q-space-3: 12px;\n  --q-space-4: 16px;\n  --q-space-5: 24px;\n  --q-space-6: 32px;\n  --q-space-7: 48px;\n  --q-space-8: 64px;\n  --q-radius-sm: 4px;\n  --q-radius-md: 6px;\n  --q-radius-pill: 999px;\n}\n@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) {\n    --q-color-bg: #151513;\n    --q-color-surface: #201f1c;\n    --q-color-text: #ece9e2;\n    --q-color-text-muted: #a8a398;\n    --q-color-border: #3a3832;\n    --q-color-accent: #4fc3bd;\n    --q-color-accent-text: #0b1a1a;\n    --q-color-good: #6fcf8e;\n    --q-color-warn: #e0a64a;\n    --q-color-critical: #f28b82;\n    --q-color-focus: #7ab7ff;\n    --q-color-chart-1: #e69f00;\n    --q-color-chart-2: #56b4e9;\n    --q-color-chart-3: #009e73;\n    --q-color-chart-4: #f0e442;\n    --q-color-chart-5: #0072b2;\n    --q-color-chart-6: #d55e00;\n    --q-color-chart-7: #cc79a0;\n    --q-color-chart-8: #ece9e2;\n    --q-color-syntax-keyword: #f497b4;\n    --q-color-syntax-string: #93d3a2;\n    --q-color-syntax-number: #f2b679;\n    --q-color-syntax-comment: #a8a398;\n    --q-color-syntax-name: #8fbcff;\n  }\n}\n:root[data-theme=\"dark\"] {\n  --q-color-bg: #151513;\n  --q-color-surface: #201f1c;\n  --q-color-text: #ece9e2;\n  --q-color-text-muted: #a8a398;\n  --q-color-border: #3a3832;\n  --q-color-accent: #4fc3bd;\n  --q-color-accent-text: #0b1a1a;\n  --q-color-good: #6fcf8e;\n  --q-color-warn: #e0a64a;\n  --q-color-critical: #f28b82;\n  --q-color-focus: #7ab7ff;\n  --q-color-chart-1: #e69f00;\n  --q-color-chart-2: #56b4e9;\n  --q-color-chart-3: #009e73;\n  --q-color-chart-4: #f0e442;\n  --q-color-chart-5: #0072b2;\n  --q-color-chart-6: #d55e00;\n  --q-color-chart-7: #cc79a0;\n  --q-color-chart-8: #ece9e2;\n  --q-color-syntax-keyword: #f497b4;\n  --q-color-syntax-string: #93d3a2;\n  --q-color-syntax-number: #f2b679;\n  --q-color-syntax-comment: #a8a398;\n  --q-color-syntax-name: #8fbcff;\n}\n@media print {\n  :root:root:root,\n  :root[data-theme=\"dark\"]:root,\n  :root.wa-dark:root {\n    --q-color-bg: #fbfaf8;\n    --q-color-surface: #f1eee7;\n    --q-color-text: #1d1c1a;\n    --q-color-text-muted: #57534b;\n    --q-color-border: #d9d4c9;\n    --q-color-accent: #0a6464;\n    --q-color-accent-text: #ffffff;\n    --q-color-good: #1b6a38;\n    --q-color-warn: #85500a;\n    --q-color-critical: #b3261e;\n    --q-color-focus: #1a5fb4;\n    --q-color-chart-1: #c18600;\n    --q-color-chart-2: #4999c6;\n    --q-color-chart-3: #009e73;\n    --q-color-chart-4: #9c942b;\n    --q-color-chart-5: #0072b2;\n    --q-color-chart-6: #d55e00;\n    --q-color-chart-7: #c8779d;\n    --q-color-chart-8: #1d1c1a;\n    --q-color-syntax-keyword: #a3214f;\n    --q-color-syntax-string: #1d6b3a;\n    --q-color-syntax-number: #9a4a00;\n    --q-color-syntax-comment: #5f5a51;\n    --q-color-syntax-name: #1a56a6;\n  }\n}\n\u003c/style>\n\u003cstyle>\n/* House theme layer: maps --q-* tokens onto Simple.css and Web Awesome variables. */\n\n:root,\n::backdrop,\n:root[data-theme=\"light\"],\n:root[data-theme=\"dark\"],\n:root:not([data-theme=\"light\"]) {\n  --bg: var(--q-color-bg);\n  --accent-bg: var(--q-color-surface);\n  --text: var(--q-color-text);\n  --text-light: var(--q-color-text-muted);\n  --border: var(--q-color-border);\n  --accent: var(--q-color-accent);\n  --accent-hover: color-mix(in srgb, var(--q-color-accent) 82%, var(--q-color-text));\n  --accent-text: var(--q-color-accent-text);\n  --code: var(--q-color-text);\n  --preformatted: var(--q-color-text);\n  --marked: color-mix(in srgb, var(--q-color-warn) 28%, var(--q-color-bg));\n  --disabled: var(--q-color-surface);\n  --sans-font: var(--q-font-sans);\n  --mono-font: var(--q-font-mono);\n  --standard-border-radius: var(--q-radius-md);\n\n  --wa-color-brand-fill-loud: var(--q-color-accent);\n  --wa-color-brand-fill-normal: color-mix(in srgb, var(--q-color-accent) 22%, var(--q-color-bg));\n  --wa-color-brand-fill-quiet: color-mix(in srgb, var(--q-color-accent) 10%, var(--q-color-bg));\n  --wa-color-brand-border-loud: var(--q-color-accent);\n  --wa-color-brand-border-normal: color-mix(in srgb, var(--q-color-accent) 45%, var(--q-color-bg));\n  --wa-color-brand-on-loud: var(--q-color-accent-text);\n  --wa-color-brand-on-normal: var(--q-color-text);\n  --wa-color-brand-on-quiet: var(--q-color-text);\n  --wa-color-surface-default: var(--q-color-bg);\n  --wa-color-surface-raised: var(--q-color-surface);\n  --wa-color-surface-lowered: var(--q-color-surface);\n  --wa-color-surface-border: var(--q-color-border);\n  --wa-color-text-normal: var(--q-color-text);\n  --wa-color-text-quiet: var(--q-color-text-muted);\n  --wa-color-text-link: var(--q-color-accent);\n  --wa-font-family-body: var(--q-font-sans);\n  --wa-font-family-code: var(--q-font-mono);\n  --wa-border-radius-s: var(--q-radius-sm);\n  --wa-border-radius-m: var(--q-radius-md);\n  --wa-border-radius-pill: var(--q-radius-pill);\n}\n\n:root,\n::backdrop {\n  color-scheme: light;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) {\n    color-scheme: dark;\n  }\n}\n\n:root[data-theme=\"dark\"] {\n  color-scheme: dark;\n}\n\nbody {\n  font-family: var(--q-font-sans);\n  font-size: var(--q-size-body);\n  line-height: var(--q-size-leading);\n  background: var(--q-color-bg);\n  color: var(--q-color-text);\n}\n\nh1,\nh2,\nh3,\nh4 {\n  font-family: var(--q-font-display);\n  line-height: var(--q-size-leading-tight);\n}\n\nh1 { font-size: var(--q-size-h1); }\nh2 { font-size: var(--q-size-h2); }\nh3 { font-size: var(--q-size-h3); }\nh4 { font-size: var(--q-size-h4); }\n\n/* only inline code: Simple.css also paints \"pre span\" with --code, which would recolor plain spans in code blocks */\n:not(pre, a) > code {\n  color: var(--q-color-syntax-keyword);\n}\n\nsmall {\n  font-size: var(--q-size-small);\n}\n\n:focus-visible {\n  outline: 2px solid var(--q-color-focus);\n  outline-offset: 2px;\n}\n\n[x-cloak] {\n  display: none !important;\n}\n\n.q-theme-toggle {\n  position: fixed;\n  top: var(--q-space-3);\n  right: var(--q-space-3);\n  z-index: 1000;\n  margin: 0;\n  padding: var(--q-space-1) var(--q-space-3);\n  border: 1px solid var(--q-color-border);\n  border-radius: var(--q-radius-pill);\n  background: var(--q-color-surface);\n  color: var(--q-color-text);\n  font: inherit;\n  font-size: var(--q-size-small);\n  line-height: var(--q-size-leading-tight);\n  cursor: pointer;\n}\n\n.q-theme-toggle:hover {\n  border-color: var(--q-color-accent);\n}\n\n.q-data-picker {\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-2);\n  margin: var(--q-space-4) 0;\n  padding: var(--q-space-3) var(--q-space-4);\n  border: 1px dashed var(--q-color-border);\n  border-radius: var(--q-radius-md);\n  background: var(--q-color-surface);\n  color: var(--q-color-text);\n  font-size: var(--q-size-small);\n}\n\n.q-data-picker input[type=\"file\"] {\n  max-width: 100%;\n  font: inherit;\n  color: inherit;\n}\n\n@media print {\n  .q-theme-toggle,\n  .q-data-picker {\n    display: none;\n  }\n}\n\u003c/style>\n\u003cstyle>\n/* Page-shape geometry: placement of the summary, nav and main regions for every layout, and print rules. */\n\n/* Width caps and the page wrapper. Low specificity so a custom skeleton's own .q-wrap still wins. */\n\n:where(.q-wrap) {\n  box-sizing: border-box;\n  max-width: 1440px;\n  margin-inline: auto;\n  padding-inline: clamp(var(--q-space-4), 4vw, var(--q-space-6));\n}\n\n:root:has(.q-page[data-layout=\"dashboard\"]) .q-wrap {\n  max-width: none;\n}\n\n.q-wrap[data-layout=\"explainer\"],\n.q-wrap[data-layout=\"longform\"],\n.q-wrap[data-layout=\"tool\"],\n.q-wrap[data-layout=\"comparison\"],\n.q-wrap[data-layout=\"reference\"] {\n  max-width: 1440px;\n}\n\n.q-wrap[data-layout=\"dashboard\"] {\n  max-width: none;\n}\n\n.q-page {\n  padding-block: var(--q-space-5) var(--q-space-7);\n}\n\n:where(.q-page:has(> main)) {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  row-gap: var(--q-space-5);\n  column-gap: var(--q-space-6);\n}\n\n:where(.q-page:has(> main) > *) {\n  min-width: 0;\n}\n\n:where(.q-page > :is(main, .q-summary)) > :first-child {\n  margin-top: 0;\n}\n\n:where(.q-page > :is(main, .q-summary)) > :last-child {\n  margin-bottom: 0;\n}\n\n.q-page > .q-summary {\n  margin: 0;\n  padding: 0;\n  border: 0;\n}\n\n/* Section nav: one list as a collapsed menu, the same list as a rail where there is room. */\n\n.q-page > .q-nav {\n  margin: 0;\n  font-size: var(--q-size-small);\n}\n\n.q-nav ol {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.q-nav ol ol {\n  padding-inline-start: var(--q-space-4);\n}\n\n.q-nav a {\n  position: relative;\n  display: block;\n  padding: var(--q-space-1) var(--q-space-2);\n  color: var(--q-color-text-muted);\n  text-decoration: none;\n}\n\n.q-nav a:hover {\n  color: var(--q-color-text);\n  text-decoration: underline;\n}\n\n.q-nav a[aria-current] {\n  color: var(--q-color-text);\n  font-weight: 700;\n}\n\n.q-nav a[aria-current]::before {\n  content: \"\";\n  position: absolute;\n  inset-block: var(--q-space-1);\n  inset-inline-start: 0;\n  width: 3px;\n  border-radius: var(--q-radius-pill);\n  background: var(--q-color-accent);\n}\n\n.q-nav .q-nav-menu {\n  margin: 0;\n  padding: var(--q-space-2) var(--q-space-3);\n}\n\n.q-nav .q-nav-menu > summary {\n  margin: 0;\n  padding: var(--q-space-1) 0;\n  word-break: normal;\n}\n\n.q-nav .q-nav-menu[open] > summary {\n  margin-bottom: var(--q-space-2);\n}\n\n.q-nav .q-nav-rail {\n  display: none;\n}\n\n/* The tool's result keeps Simple.css's section look out of the grid. */\n\n.q-page[data-layout=\"tool\"] > .q-summary {\n  box-sizing: border-box;\n  padding: var(--q-space-4);\n  border: 1px solid var(--q-color-border);\n  border-radius: var(--q-radius-md);\n  background: var(--q-color-surface);\n}\n\n/* The tool's result beside its inputs from 900px. */\n\n@media (min-width: 900px) {\n  :where(.q-page[data-layout=\"tool\"]:has(> main)) {\n    grid-template-columns: minmax(0, 1fr) 22rem;\n    grid-template-areas: \"main summary\";\n  }\n\n  :where(.q-page[data-layout=\"tool\"]:has(> main):has(> .q-nav)) {\n    grid-template-areas:\n      \"nav nav\"\n      \"main summary\";\n  }\n\n  :where(.q-page[data-layout=\"reference\"]:has(> main):has(> .q-nav)) {\n    grid-template-columns: 15rem minmax(0, 1fr);\n    grid-template-areas:\n      \"nav summary\"\n      \"nav main\";\n  }\n\n  :where(.q-page:has(> main):is([data-layout=\"tool\"], [data-layout=\"reference\"]:has(> .q-nav))) > .q-summary {\n    grid-area: summary;\n  }\n\n  :where(.q-page:has(> main):is([data-layout=\"tool\"], [data-layout=\"reference\"]:has(> .q-nav))) > main {\n    grid-area: main;\n  }\n\n  :where(.q-page:has(> main):is([data-layout=\"tool\"], [data-layout=\"reference\"]:has(> .q-nav))) > .q-nav {\n    grid-area: nav;\n  }\n\n  :where(.q-page[data-layout=\"tool\"]:has(> main) > .q-summary) {\n    position: sticky;\n    top: var(--q-space-4);\n    align-self: start;\n    max-height: calc(100vh - 2 * var(--q-space-4));\n    overflow-y: auto;\n  }\n}\n\n/* The reference shape's section list is its left pane from 900px, with its own scroll. */\n\n@media (min-width: 900px) {\n  .q-page[data-layout=\"reference\"] > .q-nav {\n    padding-inline-end: var(--q-space-4);\n    border-inline-end: 1px solid var(--q-color-border);\n  }\n\n  .q-page[data-layout=\"reference\"]:has(> main) .q-nav-rail {\n    display: block;\n  }\n\n  .q-page[data-layout=\"reference\"]:has(> main) .q-nav-menu {\n    display: none;\n  }\n\n  :where(.q-page[data-layout=\"reference\"]:has(> main) > .q-nav) {\n    position: sticky;\n    top: var(--q-space-4);\n    align-self: start;\n    max-height: calc(100vh - 2 * var(--q-space-4));\n    overflow-y: auto;\n  }\n}\n\n/* Nav rail on the left, sticky with its own scroll, from 1100px. */\n\n@media (min-width: 1100px) {\n  .q-page:has(> main) .q-nav-rail {\n    display: block;\n  }\n\n  .q-page:has(> main) .q-nav-menu {\n    display: none;\n  }\n\n  :where(.q-page:has(> main) > .q-nav) {\n    position: sticky;\n    top: var(--q-space-4);\n    align-self: start;\n    max-height: calc(100vh - 2 * var(--q-space-4));\n    overflow-y: auto;\n  }\n\n  :where(.q-page:has(> main):has(> .q-nav):not([data-layout=\"reference\"])) {\n    grid-template-columns: 14rem minmax(0, 1fr);\n    grid-template-areas:\n      \"nav summary\"\n      \"nav main\";\n  }\n\n  :where(.q-page:has(> main):has(> .q-nav):not([data-layout=\"reference\"])) > .q-nav {\n    grid-area: nav;\n  }\n\n  :where(.q-page:has(> main):has(> .q-nav):not([data-layout=\"reference\"])) > .q-summary {\n    grid-area: summary;\n  }\n\n  :where(.q-page:has(> main):has(> .q-nav):not([data-layout=\"reference\"])) > main {\n    grid-area: main;\n  }\n\n  :where(.q-page[data-layout=\"tool\"]:has(> main):has(> .q-nav)) {\n    grid-template-columns: 14rem minmax(0, 1fr) 22rem;\n    grid-template-areas: \"nav main summary\";\n  }\n}\n\n/* A q-compare widens past its column only where the column is centred on the page; beside a rail or result it stays in its column and scrolls in its own box. */\n\n@media (min-width: 900px) {\n  .q-page[data-layout=\"tool\"]:has(> main) q-compare,\n  .q-page[data-layout=\"reference\"]:has(> main):has(> .q-nav) q-compare {\n    position: static;\n    left: auto;\n    width: auto;\n    min-width: 0;\n    max-width: 100%;\n    transform: none;\n  }\n}\n\n@media (min-width: 1100px) {\n  .q-page:has(> main):has(> .q-nav) q-compare {\n    position: static;\n    left: auto;\n    width: auto;\n    min-width: 0;\n    max-width: 100%;\n    transform: none;\n  }\n}\n\n/* Print: one column in document order, the nav as a plain list, chrome hidden. */\n\n@media print {\n  :root .q-chrome {\n    display: none;\n  }\n\n  :where(.q-page:has(> main)) {\n    grid-template-columns: minmax(0, 1fr);\n    grid-template-areas: none;\n  }\n\n  .q-page:has(> main) > * {\n    grid-area: auto;\n    position: static;\n    max-height: none;\n    overflow: visible;\n  }\n\n  :where(.q-page > main) {\n    max-width: none;\n    padding-inline-end: 0;\n  }\n\n  .q-page .q-nav-menu {\n    display: none;\n  }\n\n  .q-page .q-nav-rail {\n    display: block;\n  }\n\n  .q-page > .q-nav {\n    border-inline-end: 0;\n    padding-inline-end: 0;\n  }\n}\n\u003c/style>\n\u003cstyle>\nbody { display: block; margin: 0; }\nbody > header.q-masthead { background: none; text-align: left; margin: 0; padding: var(--q-space-4) 0 var(--q-space-5); border-bottom: 1px solid var(--q-color-border); }\nbody > header.q-masthead > .q-wrap { margin-block-start: 0; }\nbody > header.q-masthead h1 { max-width: none; margin: var(--q-space-3) 0 0; }\n.q-chrome { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--q-space-3); }\n.q-chrome .q-theme-toggle { position: static; }\n.q-chrome .q-data-picker { margin: 0; }\nmain section { margin: 0; padding: 0; border: 0; }\nmain section + section { margin-top: var(--q-space-7); padding-top: var(--q-space-6); border-top: 1px solid var(--q-color-border); }\n.q-lede { font-size: var(--q-size-h4); }\n.q-meta { margin-block: 0 var(--q-space-5); color: var(--q-color-text-muted); font-size: var(--q-size-small); }\n.q-chart { position: relative; height: 320px; margin-block: var(--q-space-4); }\n.q-table-wrap { overflow-x: auto; }\n.q-table-wrap caption { text-align: left; }\n.q-table-wrap table { display: table; width: 100%; margin: var(--q-space-3) 0; }\nth.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }\n.q-sort { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: var(--q-space-1) 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }\n.q-sort:enabled:hover { background: none; text-decoration: underline; }\nth[aria-sort=\"ascending\"] .q-sort::after { content: \"\\25B2\"; margin-inline-start: var(--q-space-1); font-size: var(--q-size-small); }\nth[aria-sort=\"descending\"] .q-sort::after { content: \"\\25BC\"; margin-inline-start: var(--q-space-1); font-size: var(--q-size-small); }\n\u003c/style>\n\u003c/head>\n\u003cbody>\n\u003cheader class=\"q-masthead\">\n\u003cdiv class=\"q-wrap\">\n\u003cdiv class=\"q-chrome\">\u003cbutton type=\"button\" class=\"q-theme-toggle\" data-quirk-theme-toggle>Theme: auto\u003c/button>\u003c/div>\n\u003ch1>Checkout review\u003c/h1>\n\u003c/div>\n\u003c/header>\n\u003cdiv class=\"q-wrap\">\n\u003cdiv class=\"q-page\" data-layout=\"explainer\">\n\u003csection class=\"q-summary\" aria-label=\"Summary\">\n\u003cp class=\"byline\">Local example · No live orders or payments\u003c/p>\n\u003c/section>\n\u003cmain id=\"main\">\n\u003cstyle>\n[hidden]{display:none!important} body>header.q-masthead{padding-block:var(--q-space-2)}.q-masthead .q-wrap,.line,.actions,.choices{display:flex;flex-wrap:wrap;align-items:center;gap:var(--q-space-3)}.line,.q-masthead .q-wrap{justify-content:space-between}.q-masthead .q-chrome{order:2}.q-masthead h1{font-size:var(--q-size-h3);margin:0!important}.q-page{padding-block:var(--q-space-2)}.scene{font-variant-numeric:tabular-nums}.scene h2,.scene h3,.scene p{margin:0}.scene h2{font-size:var(--q-size-h3)}.scene h3{font-size:var(--q-size-h4)}.scene .muted,.byline{color:var(--q-color-text-muted);font-size:var(--q-size-small)}.byline{margin:0}.scene .line,.scene .actions{padding-block:var(--q-space-2)}.scene .actions{margin-top:var(--q-space-3);justify-content:space-between}.scene .pad{padding:var(--q-space-4)}.scene .rule{border-top:1px solid var(--q-color-border);margin-top:var(--q-space-3);padding-top:var(--q-space-3)}.scene .box,.scene .shop{border:1px solid var(--q-color-border);border-radius:var(--q-radius-md);padding:var(--q-space-4);margin:var(--q-space-3) 0}.scene .shop{background:var(--q-color-surface)}.scene .shophead{display:flex;flex-wrap:wrap;gap:var(--q-space-2);align-items:center;justify-content:space-between;border-bottom:1px solid var(--q-color-border);padding-bottom:var(--q-space-3);margin-bottom:var(--q-space-3)}.scene .amount{font-size:var(--q-size-h2);letter-spacing:-.03em}.scene .tag{border:1px solid var(--q-color-border);border-radius:var(--q-radius-pill);padding:var(--q-space-1) var(--q-space-3);font-size:var(--q-size-small)}.scene .pair{display:flex;flex-wrap:wrap;gap:var(--q-space-4);margin-block:var(--q-space-4)}.pair>*{flex:1 1 15rem;min-width:0}.scene .miniature{margin-inline:auto}.scene .phone{max-width:19rem}.scene button,.scene .go,.scene .sample{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:var(--q-space-2) var(--q-space-4);font:inherit;font-weight:600;text-align:center;line-height:1.35;background:var(--q-color-accent);border:1px solid var(--q-color-accent);color:var(--q-color-accent-text);border-radius:var(--q-radius-sm);text-decoration:none;box-sizing:border-box}.scene button.alt{background:transparent;border-color:var(--q-color-border);color:var(--q-color-text)}.scene .pay,.scene .sample{display:flex;width:100%;margin-top:var(--q-space-3)}.scene .changed .sample,.scene .revised{border-radius:var(--q-radius-pill)}.scene .diff .sample{outline:2px dashed var(--q-color-accent);outline-offset:4px}.scene button:hover,.scene .go:hover{filter:brightness(.9);text-decoration:underline}.scene button:active,.scene .go:active{transform:translateY(1px)}.scene button:disabled{cursor:wait;background:var(--q-color-surface);color:var(--q-color-text);border-color:var(--q-color-border);opacity:1}.scene a:not(.go){display:inline-flex;align-items:center;min-height:44px}.scene :focus-visible{outline:2px solid var(--q-color-focus);outline-offset:2px}.scene select,.scene input{font:inherit;padding:var(--q-space-2);min-height:44px;margin:0}.scene progress{accent-color:var(--q-color-accent);max-width:100%}.scene details{margin:var(--q-space-3) 0}.scene summary{padding-block:var(--q-space-2)}.scene .stack>*+*{margin-top:var(--q-space-3)}.scene .call{padding:var(--q-space-3);border:1px solid var(--q-color-border);border-radius:var(--q-radius-sm);margin-block:var(--q-space-3)}.scene label{display:flex;align-items:center;gap:var(--q-space-2);flex-wrap:wrap}.scene [role=status]:not(:empty){margin-block:var(--q-space-3)}.scene .sample{pointer-events:none}.scene .quiet{font-weight:400}.scene .bold{font-weight:650} @media(max-width:480px){.scene .shop,.scene .box{padding:var(--q-space-3)}.scene .actions{align-items:stretch}.scene .actions>*{flex-grow:1}.scene .amount{font-size:var(--q-size-h3)}}\n\u003c/style>\n\u003cdiv class=\"scene\">\n\u003cdiv data-screen=\"scene\" >\u003cdiv data-state=\"ready\">\u003cdiv class=\"line\" data-pin=\"source\">\u003ch2>Checkout / \u003cspan data-label>Ready\u003c/span>\u003c/h2>\u003cspan class=\"tag\">Storybook · Draft 1\u003c/span>\u003c/div>\u003cdiv data-pin=\"preview\">\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Canvas tote × 2\u003c/span>\u003cb>$42.00\u003c/b>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Standard delivery\u003c/span>\u003cspan>Free\u003c/span>\u003c/div>\u003cdiv class=\"line rule\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\" data-decline hidden>\u003cstrong>Card declined.\u003c/strong> Try a different payment method.\u003c/div>\u003cbutton class=\"pay\" data-action=\"pay\" data-pin=\"pay\" >Pay $42.00\u003c/button>\u003c/div>\u003c/div>\u003cdiv data-pin=\"notice\" class=\"line\">\u003cspan class=\"muted\" data-caption>Existing button · Choose Pay to try a declined payment.\u003c/span>\u003cbutton type=\"button\" data-action=\"reset\" class=\"alt\">Reset example\u003c/button>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"coverage\">\u003cspan>3 states · Desktop and mobile\u003c/span>\u003ca href=\"#/images\" class=\"go\">Inspect 6 images\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"processing\" hidden>\u003cdiv class=\"line\" data-pin=\"source\">\u003ch2>Checkout / \u003cspan data-label>Processing\u003c/span>\u003c/h2>\u003cspan class=\"tag\">Storybook · Draft 1\u003c/span>\u003c/div>\u003cdiv data-pin=\"preview\">\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Canvas tote × 2\u003c/span>\u003cb>$42.00\u003c/b>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Standard delivery\u003c/span>\u003cspan>Free\u003c/span>\u003c/div>\u003cdiv class=\"line rule\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\" data-decline hidden>\u003cstrong>Card declined.\u003c/strong> Try a different payment method.\u003c/div>\u003cbutton class=\"pay\" data-action=\"pay\" data-pin=\"pay\" disabled>Processing…\u003c/button>\u003c/div>\u003c/div>\u003cdiv data-pin=\"notice\" class=\"line\">\u003cspan class=\"muted\" data-caption>New example · The payment button is busy.\u003c/span>\u003cbutton type=\"button\" data-action=\"reset\" class=\"alt\">Reset example\u003c/button>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"coverage\">\u003cspan>3 states · Desktop and mobile\u003c/span>\u003ca href=\"#/images\" class=\"go\">Inspect 6 images\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"declined\" hidden>\u003cdiv class=\"line\" data-pin=\"source\">\u003ch2>Checkout / \u003cspan data-label>Declined\u003c/span>\u003c/h2>\u003cspan class=\"tag\">Storybook · Draft 1\u003c/span>\u003c/div>\u003cdiv data-pin=\"preview\">\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Canvas tote × 2\u003c/span>\u003cb>$42.00\u003c/b>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Standard delivery\u003c/span>\u003cspan>Free\u003c/span>\u003c/div>\u003cdiv class=\"line rule\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\" data-decline >\u003cstrong>Card declined.\u003c/strong> Try a different payment method.\u003c/div>\u003cbutton class=\"pay\" data-action=\"pay\" data-pin=\"pay\" >Try again\u003c/button>\u003c/div>\u003c/div>\u003cdiv data-pin=\"notice\" class=\"line\">\u003cspan class=\"muted\" data-caption>Proposed component · Payment notice\u003c/span>\u003cbutton type=\"button\" data-action=\"reset\" class=\"alt\">Reset example\u003c/button>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"coverage\">\u003cspan>3 states · Desktop and mobile\u003c/span>\u003ca href=\"#/images\" class=\"go\">Inspect 6 images\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"empty\" hidden>\u003cdiv data-pin=\"recovery\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>No local Storybook\u003c/h2>\u003cp>Set up a local preview for this review, or use an offline sketch without an exact visual check. No project files change during review.\u003c/p>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"setup\">Preview setup\u003c/button>\u003cbutton type=\"button\" data-action=\"offline\" class=\"alt\">Use offline sketch\u003c/button>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cp class=\"muted\">Setup example · running in a temporary review copy.\u003c/p>\u003cdiv class=\"line\" data-pin=\"source\">\u003ch2>Checkout / \u003cspan data-label>Ready\u003c/span>\u003c/h2>\u003cspan class=\"tag\">Storybook · Draft 1\u003c/span>\u003c/div>\u003cdiv data-pin=\"preview\">\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Canvas tote × 2\u003c/span>\u003cb>$42.00\u003c/b>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Standard delivery\u003c/span>\u003cspan>Free\u003c/span>\u003c/div>\u003cdiv class=\"line rule\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\" data-decline hidden>\u003cstrong>Card declined.\u003c/strong> Try a different payment method.\u003c/div>\u003cbutton class=\"pay\" data-action=\"pay\" data-pin=\"pay\" >Pay $42.00\u003c/button>\u003c/div>\u003c/div>\u003cdiv data-pin=\"notice\" class=\"line\">\u003cspan class=\"muted\" data-caption>Existing button · Choose Pay to try a declined payment.\u003c/span>\u003cbutton type=\"button\" data-action=\"reset\" class=\"alt\">Reset example\u003c/button>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"coverage\">\u003cspan>3 states · Desktop and mobile\u003c/span>\u003ca href=\"#/images\" class=\"go\">Inspect 6 images\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"loading\" hidden>\u003cdiv data-pin=\"recovery\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>Preparing Checkout\u003c/h2>\u003cp>Loading the project theme and local sample orders.\u003c/p>\u003cprogress aria-label=\"Preparing preview\">\u003c/progress>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"retry\" class=\"alt\">Finish loading example\u003c/button>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cdiv class=\"line\" data-pin=\"source\">\u003ch2>Checkout / \u003cspan data-label>Ready\u003c/span>\u003c/h2>\u003cspan class=\"tag\">Storybook · Draft 1\u003c/span>\u003c/div>\u003cdiv data-pin=\"preview\">\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Canvas tote × 2\u003c/span>\u003cb>$42.00\u003c/b>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Standard delivery\u003c/span>\u003cspan>Free\u003c/span>\u003c/div>\u003cdiv class=\"line rule\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\" data-decline hidden>\u003cstrong>Card declined.\u003c/strong> Try a different payment method.\u003c/div>\u003cbutton class=\"pay\" data-action=\"pay\" data-pin=\"pay\" >Pay $42.00\u003c/button>\u003c/div>\u003c/div>\u003cdiv data-pin=\"notice\" class=\"line\">\u003cspan class=\"muted\" data-caption>Existing button · Choose Pay to try a declined payment.\u003c/span>\u003cbutton type=\"button\" data-action=\"reset\" class=\"alt\">Reset example\u003c/button>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"coverage\">\u003cspan>3 states · Desktop and mobile\u003c/span>\u003ca href=\"#/images\" class=\"go\">Inspect 6 images\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"error\" hidden>\u003cdiv data-pin=\"recovery\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>Preview disconnected\u003c/h2>\u003cp>Your comments are saved. This last good image is read-only. Reconnect before approving.\u003c/p>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"retry\">Retry preview\u003c/button>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cdiv class=\"line\" data-pin=\"source\">\u003ch2>Checkout / \u003cspan data-label>Ready\u003c/span>\u003c/h2>\u003cspan class=\"tag\">Storybook · Draft 1\u003c/span>\u003c/div>\u003cdiv data-pin=\"preview\">\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Canvas tote × 2\u003c/span>\u003cb>$42.00\u003c/b>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Standard delivery\u003c/span>\u003cspan>Free\u003c/span>\u003c/div>\u003cdiv class=\"line rule\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\" data-decline hidden>\u003cstrong>Card declined.\u003c/strong> Try a different payment method.\u003c/div>\u003cbutton class=\"pay\" data-action=\"pay\" data-pin=\"pay\" >Pay $42.00\u003c/button>\u003c/div>\u003c/div>\u003cdiv data-pin=\"notice\" class=\"line\">\u003cspan class=\"muted\" data-caption>Existing button · Choose Pay to try a declined payment.\u003c/span>\u003cbutton type=\"button\" data-action=\"reset\" class=\"alt\">Reset example\u003c/button>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"coverage\">\u003cspan>3 states · Desktop and mobile\u003c/span>\u003ca href=\"#/images\" class=\"go\">Inspect 6 images\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv data-screen=\"images\" hidden>\u003cdiv data-state=\"ready\">\u003cdiv class=\"line\" data-pin=\"coverage-list\">\u003ch2>Approval images\u003c/h2>\u003cspan class=\"tag\">6 of 6 ready\u003c/span>\u003c/div>\u003cp>Sign-off keeps these images with the three runnable stories. Changing a story later won’t change this record.\u003c/p>\u003cdiv data-pin=\"inspect\" class=\"box\">\u003cdiv class=\"line\">\u003clabel>Story \u003cselect data-example>\u003coption value=\"ready\">Ready\u003c/option>\u003coption value=\"processing\">Processing\u003c/option>\u003coption value=\"declined\">Declined\u003c/option>\u003c/select>\u003c/label>\u003clabel>View \u003cselect data-size>\u003coption value=\"desktop\">Desktop\u003c/option>\u003coption value=\"mobile\">Mobile\u003c/option>\u003c/select>\u003c/label>\u003c/div>\u003cdiv class=\"miniature\" data-mini>\u003cdiv data-shot=\"ready\" >\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-shot=\"processing\" hidden>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Processing…\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-shot=\"declined\" hidden>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\">Card declined. Try a different payment method.\u003c/div>\u003cspan class=\"sample\">Try again\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cp class=\"muted\" data-meta aria-live=\"polite\">Ready · 1440 × 900 · scaled preview\u003c/p>\u003c/div>\u003cdetails data-pin=\"conditions\">\u003csummary>What will be checked?\u003c/summary>\u003cp>The full checkout view at 1440 × 900 and 390 × 844, default theme. The built app must match each image exactly in the same browser, with the same fonts and sample order. Review controls aren’t included.\u003c/p>\u003c/details>\u003cdiv class=\"actions\" data-pin=\"next\">\u003ca href=\"#/scene\">Back to story\u003c/a>\u003ca href=\"#/compare\" class=\"go\">See example app check\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"empty\" hidden>\u003cdiv data-pin=\"retry\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>No images yet\u003c/h2>\u003cp>The three checkout states need desktop and mobile images before approval.\u003c/p>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"retry\">Prepare images\u003c/button>\u003ca href=\"#/scene\">Back to story\u003c/a>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cdiv class=\"line\" data-pin=\"coverage-list\">\u003ch2>Approval images\u003c/h2>\u003cspan class=\"tag\">6 of 6 ready\u003c/span>\u003c/div>\u003cp>Sign-off keeps these images with the three runnable stories. Changing a story later won’t change this record.\u003c/p>\u003cdiv data-pin=\"inspect\" class=\"box\">\u003cdiv class=\"line\">\u003clabel>Story \u003cselect data-example>\u003coption value=\"ready\">Ready\u003c/option>\u003coption value=\"processing\">Processing\u003c/option>\u003coption value=\"declined\">Declined\u003c/option>\u003c/select>\u003c/label>\u003clabel>View \u003cselect data-size>\u003coption value=\"desktop\">Desktop\u003c/option>\u003coption value=\"mobile\">Mobile\u003c/option>\u003c/select>\u003c/label>\u003c/div>\u003cdiv class=\"miniature\" data-mini>\u003cdiv data-shot=\"ready\" >\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-shot=\"processing\" hidden>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Processing…\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-shot=\"declined\" hidden>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\">Card declined. Try a different payment method.\u003c/div>\u003cspan class=\"sample\">Try again\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cp class=\"muted\" data-meta aria-live=\"polite\">Ready · 1440 × 900 · scaled preview\u003c/p>\u003c/div>\u003cdetails data-pin=\"conditions\">\u003csummary>What will be checked?\u003c/summary>\u003cp>The full checkout view at 1440 × 900 and 390 × 844, default theme. The built app must match each image exactly in the same browser, with the same fonts and sample order. Review controls aren’t included.\u003c/p>\u003c/details>\u003cdiv class=\"actions\" data-pin=\"next\">\u003ca href=\"#/scene\">Back to story\u003c/a>\u003ca href=\"#/compare\" class=\"go\">See example app check\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"loading\" hidden>\u003cdiv data-pin=\"retry\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>Capturing 5 of 6\u003c/h2>\u003cp>Waiting for the mobile Declined state to settle. Approval is paused.\u003c/p>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"retry\">Finish sample capture\u003c/button>\u003ca href=\"#/scene\">Back to story\u003c/a>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cdiv class=\"line\" data-pin=\"coverage-list\">\u003ch2>Approval images\u003c/h2>\u003cspan class=\"tag\">6 of 6 ready\u003c/span>\u003c/div>\u003cp>Sign-off keeps these images with the three runnable stories. Changing a story later won’t change this record.\u003c/p>\u003cdiv data-pin=\"inspect\" class=\"box\">\u003cdiv class=\"line\">\u003clabel>Story \u003cselect data-example>\u003coption value=\"ready\">Ready\u003c/option>\u003coption value=\"processing\">Processing\u003c/option>\u003coption value=\"declined\">Declined\u003c/option>\u003c/select>\u003c/label>\u003clabel>View \u003cselect data-size>\u003coption value=\"desktop\">Desktop\u003c/option>\u003coption value=\"mobile\">Mobile\u003c/option>\u003c/select>\u003c/label>\u003c/div>\u003cdiv class=\"miniature\" data-mini>\u003cdiv data-shot=\"ready\" >\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-shot=\"processing\" hidden>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Processing…\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-shot=\"declined\" hidden>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\">Card declined. Try a different payment method.\u003c/div>\u003cspan class=\"sample\">Try again\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cp class=\"muted\" data-meta aria-live=\"polite\">Ready · 1440 × 900 · scaled preview\u003c/p>\u003c/div>\u003cdetails data-pin=\"conditions\">\u003csummary>What will be checked?\u003c/summary>\u003cp>The full checkout view at 1440 × 900 and 390 × 844, default theme. The built app must match each image exactly in the same browser, with the same fonts and sample order. Review controls aren’t included.\u003c/p>\u003c/details>\u003cdiv class=\"actions\" data-pin=\"next\">\u003ca href=\"#/scene\">Back to story\u003c/a>\u003ca href=\"#/compare\" class=\"go\">See example app check\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"error\" hidden>\u003cdiv data-pin=\"retry\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>Capture blocked\u003c/h2>\u003cp>The mobile font did not load. The original approval images have not changed.\u003c/p>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"retry\">Retry capture\u003c/button>\u003ca href=\"#/scene\">Back to story\u003c/a>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cdiv class=\"line\" data-pin=\"coverage-list\">\u003ch2>Approval images\u003c/h2>\u003cspan class=\"tag\">6 of 6 ready\u003c/span>\u003c/div>\u003cp>Sign-off keeps these images with the three runnable stories. Changing a story later won’t change this record.\u003c/p>\u003cdiv data-pin=\"inspect\" class=\"box\">\u003cdiv class=\"line\">\u003clabel>Story \u003cselect data-example>\u003coption value=\"ready\">Ready\u003c/option>\u003coption value=\"processing\">Processing\u003c/option>\u003coption value=\"declined\">Declined\u003c/option>\u003c/select>\u003c/label>\u003clabel>View \u003cselect data-size>\u003coption value=\"desktop\">Desktop\u003c/option>\u003coption value=\"mobile\">Mobile\u003c/option>\u003c/select>\u003c/label>\u003c/div>\u003cdiv class=\"miniature\" data-mini>\u003cdiv data-shot=\"ready\" >\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-shot=\"processing\" hidden>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Processing…\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-shot=\"declined\" hidden>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cdiv class=\"call\">Card declined. Try a different payment method.\u003c/div>\u003cspan class=\"sample\">Try again\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cp class=\"muted\" data-meta aria-live=\"polite\">Ready · 1440 × 900 · scaled preview\u003c/p>\u003c/div>\u003cdetails data-pin=\"conditions\">\u003csummary>What will be checked?\u003c/summary>\u003cp>The full checkout view at 1440 × 900 and 390 × 844, default theme. The built app must match each image exactly in the same browser, with the same fonts and sample order. Review controls aren’t included.\u003c/p>\u003c/details>\u003cdiv class=\"actions\" data-pin=\"next\">\u003ca href=\"#/scene\">Back to story\u003c/a>\u003ca href=\"#/compare\" class=\"go\">See example app check\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv data-screen=\"compare\" hidden>\u003cdiv data-state=\"changed\">\u003cdiv data-pin=\"result\" class=\"stack\">\u003cdiv class=\"line\">\u003ch2>1 of 6 images differs\u003c/h2>\u003cspan class=\"tag\">Completion blocked\u003c/span>\u003c/div>\u003cp>Checkout / Ready · Mobile. The app now uses a rounder payment button. The approved image is unchanged.\u003c/p>\u003c/div>\u003cdiv data-pin=\"pair\">\u003cdiv class=\"pair\">\u003cdiv>\u003cb>Approved story\u003c/b>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-actual>\u003cb>Built app\u003c/b>\u003cdiv class=\"shop changed\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cbutton type=\"button\" data-action=\"highlight\" class=\"alt\">Highlight difference\u003c/button>\u003c/div>\u003cdiv data-pin=\"resolution\" class=\"rule stack\">\u003cb>How should this change be handled?\u003c/b>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"restore\">Restore approved look\u003c/button>\u003cbutton type=\"button\" data-action=\"revise\" class=\"alt\">Review new look\u003c/button>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"return\">\u003ca href=\"#/images\">Approval images\u003c/a>\u003ca href=\"#/scene\">Return to story\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"match\" hidden>\u003cdiv data-pin=\"result\" class=\"stack\">\u003cdiv class=\"line\">\u003ch2>All 6 images match\u003c/h2>\u003cspan class=\"tag\">Passed\u003c/span>\u003c/div>\u003cp>The local app matches the approved images. No pixels changed.\u003c/p>\u003c/div>\u003cdiv data-pin=\"pair\">\u003cdiv class=\"pair\">\u003cdiv>\u003cb>Approved story\u003c/b>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-actual>\u003cb>Built app\u003c/b>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"return\">\u003ca href=\"#/images\">Approval images\u003c/a>\u003ca href=\"#/scene\">Return to story\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"empty\" hidden>\u003cdiv data-pin=\"result\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>Awaiting the app screen\u003c/h2>\u003cp>There’s no local checkout route to compare yet. The approved images are saved.\u003c/p>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"retry\">Try sample comparison\u003c/button>\u003ca href=\"#/images\">See approval images\u003c/a>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cdiv data-pin=\"result\" class=\"stack\">\u003cdiv class=\"line\">\u003ch2>1 of 6 images differs\u003c/h2>\u003cspan class=\"tag\">Completion blocked\u003c/span>\u003c/div>\u003cp>Checkout / Ready · Mobile. The app now uses a rounder payment button. The approved image is unchanged.\u003c/p>\u003c/div>\u003cdiv data-pin=\"pair\">\u003cdiv class=\"pair\">\u003cdiv>\u003cb>Approved story\u003c/b>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-actual>\u003cb>Built app\u003c/b>\u003cdiv class=\"shop changed\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cbutton type=\"button\" data-action=\"highlight\" class=\"alt\">Highlight difference\u003c/button>\u003c/div>\u003cdiv data-pin=\"resolution\" class=\"rule stack\">\u003cb>How should this change be handled?\u003c/b>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"restore\">Restore approved look\u003c/button>\u003cbutton type=\"button\" data-action=\"revise\" class=\"alt\">Review new look\u003c/button>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"return\">\u003ca href=\"#/images\">Approval images\u003c/a>\u003ca href=\"#/scene\">Return to story\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"loading\" hidden>\u003cdiv data-pin=\"result\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>Checking the app\u003c/h2>\u003cp>Comparing Checkout / Ready on mobile. The remaining images match.\u003c/p>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"retry\">Show sample result\u003c/button>\u003ca href=\"#/images\">See approval images\u003c/a>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cdiv data-pin=\"result\" class=\"stack\">\u003cdiv class=\"line\">\u003ch2>1 of 6 images differs\u003c/h2>\u003cspan class=\"tag\">Completion blocked\u003c/span>\u003c/div>\u003cp>Checkout / Ready · Mobile. The app now uses a rounder payment button. The approved image is unchanged.\u003c/p>\u003c/div>\u003cdiv data-pin=\"pair\">\u003cdiv class=\"pair\">\u003cdiv>\u003cb>Approved story\u003c/b>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-actual>\u003cb>Built app\u003c/b>\u003cdiv class=\"shop changed\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cbutton type=\"button\" data-action=\"highlight\" class=\"alt\">Highlight difference\u003c/button>\u003c/div>\u003cdiv data-pin=\"resolution\" class=\"rule stack\">\u003cb>How should this change be handled?\u003c/b>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"restore\">Restore approved look\u003c/button>\u003cbutton type=\"button\" data-action=\"revise\" class=\"alt\">Review new look\u003c/button>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"return\">\u003ca href=\"#/images\">Approval images\u003c/a>\u003ca href=\"#/scene\">Return to story\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv data-state=\"error\" hidden>\u003cdiv data-pin=\"result\">\u003cdiv data-failed>\u003cdiv class=\"box stack\">\u003ch2>Comparison unavailable\u003c/h2>\u003cp>The app used a different font. Restore the review environment before comparing.\u003c/p>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"retry\">Retry under matched conditions\u003c/button>\u003ca href=\"#/images\">See approval images\u003c/a>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-fixed hidden>\u003cdiv data-pin=\"result\" class=\"stack\">\u003cdiv class=\"line\">\u003ch2>1 of 6 images differs\u003c/h2>\u003cspan class=\"tag\">Completion blocked\u003c/span>\u003c/div>\u003cp>Checkout / Ready · Mobile. The app now uses a rounder payment button. The approved image is unchanged.\u003c/p>\u003c/div>\u003cdiv data-pin=\"pair\">\u003cdiv class=\"pair\">\u003cdiv>\u003cb>Approved story\u003c/b>\u003cdiv class=\"shop\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003cdiv data-actual>\u003cb>Built app\u003c/b>\u003cdiv class=\"shop changed\">\u003cdiv class=\"shophead\">\u003cb>Fieldwork\u003c/b>\u003cspan class=\"muted\">Bag / Checkout\u003c/span>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Total due\u003c/span>\u003cb class=\"amount\">$42.00\u003c/b>\u003c/div>\u003cdiv class=\"muted\">Visa ending in 4242\u003c/div>\u003cspan class=\"sample\">Pay $42.00\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cbutton type=\"button\" data-action=\"highlight\" class=\"alt\">Highlight difference\u003c/button>\u003c/div>\u003cdiv data-pin=\"resolution\" class=\"rule stack\">\u003cb>How should this change be handled?\u003c/b>\u003cdiv class=\"choices\">\u003cbutton type=\"button\" data-action=\"restore\">Restore approved look\u003c/button>\u003cbutton type=\"button\" data-action=\"revise\" class=\"alt\">Review new look\u003c/button>\u003c/div>\u003cdiv role=\"status\" aria-live=\"polite\">\u003c/div>\u003c/div>\u003cdiv class=\"actions rule\" data-pin=\"return\">\u003ca href=\"#/images\">Approval images\u003c/a>\u003ca href=\"#/scene\">Return to story\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\n\u003c/div>\n\u003cscript>\nfunction showScreen(){const key=location.hash.slice(2)||'scene';let found=false;document.querySelectorAll('[data-screen]').forEach(s=>{s.hidden=s.dataset.screen!==key;found=found||!s.hidden});document.getElementById('unbuilt').hidden=found;window.scrollTo(0,0)}\nwindow.addEventListener('hashchange',showScreen);\nfunction updateExample(s,mode){const b=s.querySelector('[data-action=\"pay\"]');clearTimeout(b.timer);b.disabled=mode==='processing';b.textContent={ready:'Pay $42.00',processing:'Processing…',declined:'Try again'}[mode];s.querySelector('[data-decline]').hidden=mode!=='declined';s.querySelector('[data-label]').textContent=mode[0].toUpperCase()+mode.slice(1);s.querySelector('[data-caption]').textContent={ready:'Existing button · Choose Pay to try a declined payment.',processing:'New example · The payment button is busy.',declined:'Proposed component · Payment notice'}[mode]}\ndocument.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const s=b.closest('[data-state]'),a=b.dataset.action; const msg=s.querySelector('[role=status]'); if(a==='pay'){updateExample(s,'processing');b.timer=setTimeout(()=>updateExample(s,'declined'),900)}\nif(a==='reset')updateExample(s,'ready');if(a==='retry'||a==='setup'){s.querySelector('[data-failed]').hidden=true;s.querySelector('[data-fixed]').hidden=false}\nif(a==='offline'){msg.innerHTML='\u003cb>Offline sketch · no exact approval\u003c/b>\u003cp>Continue with Quirk’s existing mock review. Storybook and pixel checks are off.\u003c/p>\u003cp>Not in this mock: the existing offline review.\u003c/p>'}\nif(a==='highlight'){const active=s.querySelector('[data-actual]').classList.toggle('diff');b.textContent=active?'Hide highlight':'Highlight difference';b.setAttribute('aria-pressed',String(active))}\nif(a==='restore'){const wrap=b.closest('[data-pin=\"resolution\"]');wrap.querySelector('[role=status]').innerHTML='\u003cb>Restore requested.\u003c/b> The check stays blocked until the corrected app matches. \u003cbutton data-action=\"rerun\">Try corrected build\u003c/button>'}\nif(a==='rerun'){const area=b.closest('[data-state]');area.querySelector('[data-actual] .shop').classList.remove('changed');area.querySelector('[data-actual]').classList.remove('diff');area.querySelector('[data-action=\"highlight\"]').hidden=true;area.querySelector('[data-pin=\"resolution\"]').hidden=true;area.querySelector('div.stack[data-pin=\"result\"]').innerHTML='\u003ch2>All 6 images match\u003c/h2>\u003cp>Corrected example · zero changed pixels. The approved images were not replaced.\u003c/p>'}\nif(a==='revise'){b.closest('[data-pin=\"resolution\"]').querySelector('[role=status]').innerHTML='\u003cb>New review required.\u003c/b> Reopen the affected state with the rounder button. The old approval stays in effect until you approve a revision. \u003ca data-revision href=\"#/scene\">Preview revision\u003c/a>'}\n});document.addEventListener('click',e=>{if(e.target.matches('[data-revision]')){document.querySelectorAll('[data-screen=\"scene\"] .pay').forEach(el=>el.classList.add('revised'));document.querySelectorAll('[data-screen=\"scene\"] .tag').forEach(el=>el.textContent='Draft 2 · Not approved')}});\ndocument.addEventListener('change',e=>{if(!e.target.matches('[data-example],[data-size]'))return;const box=e.target.closest('[data-pin=\"inspect\"]'),sel=box.querySelector('[data-example]'),small=box.querySelector('[data-size]').value==='mobile';box.querySelectorAll('[data-shot]').forEach(n=>n.hidden=n.dataset.shot!==sel.value);box.querySelector('[data-mini]').classList.toggle('phone',small);box.querySelector('[data-meta]').textContent=sel.selectedOptions[0].textContent+' · '+(small?'390 × 844':'1440 × 900')+' · scaled preview'});\n\u003c/script>\u003cp id=\"unbuilt\" hidden>Not in this mock. \u003ca href=\"#/scene\">Return to checkout\u003c/a>\u003c/p>\u003cscript>showScreen()\u003c/script>\n\u003c/main>\n\u003c/div>\n\u003c/div>\n\n\u003cscript data-quirk-lib=\"alpine@3.17.4\">(()=>{var bt=!1,Et=!1,B=[],vt=-1,Fe=!1,wt=!1;function gr(e){ai(e)}function xr(){wt=!0}function yr(){wt=!1,br()}function ai(e){B.includes(e)||(B.push(e),e._x_schedulerPriority!==void 0&&(Fe=!0)),br()}function ue(e){let t=B.indexOf(e);t!==-1&&t>vt&&B.splice(t,1)}function br(){if(!Et&&!bt){if(wt)return;bt=!0,queueMicrotask(ci)}}function ci(){bt=!1,Et=!0;for(let e=0;e\u003cB.length;e++)Fe&&li(e),B[e](),vt=e;B.length=0,vt=-1,Fe=!1,Et=!1}function li(e){let t=new Map,r=B.slice(e).sort((n,i)=>fi(n,i,t));for(let n=0;n\u003cr.length;n++)B[e+n]=r[n];Fe=!1}function fi(e,t,r){return yt(e)?yt(t)?_r(e._x_schedulerPriority.el,r)-_r(t._x_schedulerPriority.el,r)||e._x_schedulerPriority.order-t._x_schedulerPriority.order:-1:yt(t)?1:0}function yt(e){return e._x_schedulerPriority!==void 0}function _r(e,t){if(t.has(e))return t.get(e);let r=0,n=e;for(;e;)r++,e._x_teleportBack?e=e._x_teleportBack:typeof ShadowRoot==\"function\"&&e.parentNode instanceof ShadowRoot?e=e.parentNode.host:e=e.parentElement;return t.set(n,r),r}var R,k,H,At,ui=0,St=!0;function Er(e){St=!1,e(),St=!0}function vr(e){R=e.reactive,H=e.release,k=t=>e.effect(t,{scheduler:r=>{St?gr(r):r()}}),At=e.raw}function Tt(e){k=e}function wr(e){let t=()=>{};return[(n,i)=>{let o=i?.priority===\"structural\"?ui++:void 0,s=k(n);return o!==void 0&&s!==void 0&&(s._x_schedulerPriority={el:e,order:o}),e._x_effects||(e._x_effects=new Set,e._x_runEffects=()=>{e._x_effects.forEach(a=>a())}),e._x_effects.add(s),t=()=>{s!==void 0&&(e._x_effects.delete(s),H(s))},s},()=>{t()}]}function Ve(e,t){let r=!0,n,i,o=k(()=>{let s=e(),a=JSON.stringify(s);if(!r&&(typeof s==\"object\"||s!==n)){let c=typeof n==\"object\"?JSON.parse(i):n;queueMicrotask(()=>{t(s,c)})}n=s,i=a,r=!1});return()=>{ue(o),H(o)}}async function Sr(e){xr();try{await e(),await Promise.resolve()}finally{yr()}}var Ar=[],Tr=[],Or=[];function Nr(e){Or.push(e)}function de(e,t){typeof t==\"function\"?(e._x_cleanups||(e._x_cleanups=[]),e._x_cleanups.push(t)):(t=e,Tr.push(t))}function Be(e){Ar.push(e)}function He(e,t,r){e._x_attributeCleanups||(e._x_attributeCleanups={}),e._x_attributeCleanups[t]||(e._x_attributeCleanups[t]=[]),e._x_attributeCleanups[t].push(r)}function Ot(e,t){e._x_attributeCleanups&&Object.entries(e._x_attributeCleanups).forEach(([r,n])=>{(t===void 0||t.includes(r))&&(n.forEach(i=>i()),delete e._x_attributeCleanups[r])})}function Cr(e){for(e._x_effects?.forEach(ue);e._x_cleanups?.length;)e._x_cleanups.pop()()}var Ue=new MutationObserver(qe),Nt=!1;function we(){Ue.observe(document,{subtree:!0,childList:!0,attributes:!0,attributeOldValue:!0}),Nt=!0}function Ct(){di(),Ue.disconnect(),Nt=!1}var Z=[];function di(){let e=Ue.takeRecords();Z.push(()=>e.length>0&&qe(e));let t=Z.length;queueMicrotask(()=>{if(Z.length===t)for(;Z.length>0;)Z.shift()()})}function Rr(){for(;Z.length>0;)Z.shift()();let e=Ue.takeRecords();e.length>0&&qe(e)}function h(e){if(!Nt)return e();Ct();try{return e()}finally{we()}}var Rt=!1,$e=[];function Dr(){Rt=!0}function Mr(){Rt=!1,qe($e),$e=[]}function qe(e){if(Rt){$e=$e.concat(e);return}let t=[],r=new Set,n=new Map,i=new Map;for(let o=0;o\u003ce.length;o++)if(!e[o].target._x_ignoreMutationObserver&&(e[o].type===\"childList\"&&(e[o].removedNodes.forEach(s=>{s.nodeType===1&&s._x_marker&&r.add(s)}),e[o].addedNodes.forEach(s=>{if(s.nodeType===1){if(r.has(s)){r.delete(s);return}s._x_marker||t.push(s)}})),e[o].type===\"attributes\")){let s=e[o].target,a=e[o].attributeName,c=e[o].oldValue,l=()=>{n.has(s)||n.set(s,[]),n.get(s).push({name:a,value:s.getAttribute(a)})},f=()=>{i.has(s)||i.set(s,[]),i.get(s).push(a)};s.hasAttribute(a)&&c===null?l():s.hasAttribute(a)?(f(),l()):f()}i.forEach((o,s)=>{Ot(s,o)}),n.forEach((o,s)=>{Ar.forEach(a=>a(s,o))});for(let o of r)t.some(s=>s.contains(o))||Tr.forEach(s=>s(o));for(let o of t)o.isConnected&&Or.forEach(s=>s(o));t=null,r=null,n=null,i=null}function ze(e){return I(U(e))}function P(e,t,r){return e._x_dataStack=[t,...U(r||e)],()=>{e._x_dataStack=e._x_dataStack.filter(n=>n!==t)}}function U(e){return e._x_dataStack?e._x_dataStack:typeof ShadowRoot==\"function\"&&e instanceof ShadowRoot?U(e.host):e.parentNode?U(e.parentNode):[]}function I(e){return new Proxy({objects:e},pi)}function kr(e,t){return e===null||e===Object.prototype?null:Object.prototype.hasOwnProperty.call(e,t)?e:kr(Object.getPrototypeOf(e),t)}var pi={ownKeys({objects:e}){return Array.from(new Set(e.flatMap(t=>Object.keys(t))))},has({objects:e},t){return t==Symbol.unscopables?!1:e.some(r=>Object.prototype.hasOwnProperty.call(r,t)||Reflect.has(r,t))},get({objects:e},t,r){return t==\"toJSON\"?hi:Reflect.get(e.find(n=>Reflect.has(n,t))||{},t,r)},set({objects:e},t,r,n){let i;for(let s of e)if(i=kr(s,t),i)break;i||(i=e[e.length-1]);let o=Object.getOwnPropertyDescriptor(i,t);return o?.set&&o?.get?o.set.call(n,r)||!0:Reflect.set(i,t,r)}};function hi(){return Reflect.ownKeys(this).reduce((t,r)=>(t[r]=Reflect.get(this,r),t),{})}function pe(e,t=()=>{}){let r=i=>typeof i==\"object\"&&!Array.isArray(i)&&i!==null,n=(i,o=\"\")=>{Object.entries(Object.getOwnPropertyDescriptors(i)).forEach(([s,{value:a,enumerable:c}])=>{if(c===!1||a===void 0||typeof a==\"object\"&&a!==null&&a.__v_skip)return;let l=o===\"\"?s:`${o}.${s}`;typeof a==\"object\"&&a!==null&&a._x_interceptor?i[s]=a.initialize(e,l,s,t):r(a)&&a!==i&&!(a instanceof Element)&&n(a,l)})};return n(e)}function Ke(e,t=()=>{}){let r={initialValue:void 0,_x_interceptor:!0,initialize(n,i,o,s){return e(this.initialValue,()=>mi(n,i),a=>Dt(n,i,a),i,o,s)}};return t(r),n=>{if(typeof n==\"object\"&&n!==null&&n._x_interceptor){let i=r.initialize.bind(r);r.initialize=(o,s,a,c)=>{let l=n.initialize(o,s,a,c);return r.initialValue=l,i(o,s,a,c)}}else r.initialValue=n;return r}}function mi(e,t){return t.split(\".\").reduce((r,n)=>r[n],e)}function Dt(e,t,r){if(typeof t==\"string\"&&(t=t.split(\".\")),t.length===1)e[t[0]]=r;else{if(t.length===0)throw error;return e[t[0]]||(e[t[0]]={}),Dt(e[t[0]],t.slice(1),r)}}var Pr={};function b(e,t){Pr[e]=t}function G(e,t){let r=_i(t);return Object.entries(Pr).forEach(([n,i])=>{Object.defineProperty(e,`$${n}`,{get(){return i(t,r)},enumerable:!1})}),e}function _i(e){let[t,r]=Mt(e),n={interceptor:Ke,...t};return de(e,r),n}function Ir(e,t,r,...n){try{return r(...n)}catch(i){Y(i,e,t)}}function Y(...e){return Lr(...e)}var Lr=gi;function jr(e){Lr=e}function gi(e,t,r=void 0){e=Object.assign(e??{message:\"No error message given.\"},{el:t,expression:r}),console.warn(`Alpine Expression Error: ${e.message}\n\n${r?'Expression: \"'+r+`\"\n\n`:\"\"}`,t),setTimeout(()=>{throw e},0)}var he=!0;function We(e){let t=he;he=!1;let r=e();return he=t,r}function D(e,t,r={}){let n;return x(e,t)(i=>n=i,r),n}function x(...e){return Fr(...e)}var Fr=()=>{};function Vr(e){Fr=e}var $r;function Br(e){$r=e}function Hr(e,t){let r={};G(r,e);let n=[r,...U(e)],i=typeof t==\"function\"?xi(n,t):bi(n,t,e);return Ir.bind(null,e,t,i)}function xi(e,t){return(r=()=>{},{scope:n={},params:i=[],context:o}={})=>{if(!he){Se(r,t,I([n,...e]),i);return}let s=t.apply(I([n,...e]),i);Se(r,s)}}var kt={};function yi(e,t){if(kt[e])return kt[e];let r=Object.getPrototypeOf(async function(){}).constructor,n=/^[\\n\\s]*if.*\\(.*\\)/.test(e.trim())||/^(let|const)\\s/.test(e.trim())?`(async()=>{ ${e} })()`:e,o=(()=>{try{let s=new r([\"__self\",\"scope\"],`with (scope) { __self.result = ${n} }; __self.finished = true; return __self.result;`);return Object.defineProperty(s,\"name\",{value:`[Alpine] ${e}`}),s}catch(s){return Y(s,t,e),Promise.resolve()}})();return kt[e]=o,o}function bi(e,t,r){let n=yi(t,r);return(i=()=>{},{scope:o={},params:s=[],context:a}={})=>{n.result=void 0,n.finished=!1;let c=I([o,...e]);if(typeof n==\"function\"){let l=n.call(a,n,c).catch(f=>Y(f,r,t));n.finished?(Se(i,n.result,c,s,r),n.result=void 0):l.then(f=>{Se(i,f,c,s,r)}).catch(f=>Y(f,r,t)).finally(()=>n.result=void 0)}}}function Se(e,t,r,n,i){if(he&&typeof t==\"function\"){let o=t.apply(r,n);o instanceof Promise?o.then(s=>Se(e,s,r,n)).catch(s=>Y(s,i,t)):e(o)}else typeof t==\"object\"&&t instanceof Promise?t.then(o=>e(o)):e(t)}function Ur(...e){return $r(...e)}function qr(e,t,r={}){let n={};G(n,e);let i=[n,...U(e)],o=I([r.scope??{},...i]),s=r.params??[];if(t.includes(\"await\")){let a=Object.getPrototypeOf(async function(){}).constructor,c=/^[\\n\\s]*if.*\\(.*\\)/.test(t.trim())||/^(let|const)\\s/.test(t.trim())?`(async()=>{ ${t} })()`:t;return new a([\"scope\"],`with (scope) { let __result = ${c}; return __result }`).call(r.context,o)}else{let a=/^[\\n\\s]*if.*\\(.*\\)/.test(t.trim())||/^(let|const)\\s/.test(t.trim())?`(()=>{ ${t} })()`:t,l=new Function([\"scope\"],`with (scope) { let __result = ${a}; return __result }`).call(r.context,o);return typeof l==\"function\"&&he?l.apply(o,s):l}}var Lt=\"x-\";function N(e=\"\"){return Lt+e}function zr(e){Lt=e}var Ge={};function p(e,t){return Ge[e]=t,{before(r){if(!Ge[r]){console.warn(String.raw`Cannot find directive \\`${r}\\`. \\`${e}\\` will use the default order of execution`);return}let n=Q.indexOf(r);Q.splice(n>=0?n:Q.indexOf(\"DEFAULT\"),0,e)}}}function Kr(e){return Object.keys(Ge).includes(e)}function ee(e,t,r){if(t=Array.from(t),e._x_virtualDirectives){let o=Object.entries(e._x_virtualDirectives).map(([a,c])=>({name:a,value:c})),s=jt(o);o=o.map(a=>s.find(c=>c.name===a.name)?{name:`x-bind:${a.name}`,value:`\"${a.value}\"`}:a),t=t.concat(o)}let n={};return t.map(Yr((o,s)=>n[o]=s)).filter(Xr).map(vi(n,r)).sort(wi).map(o=>Ei(e,o))}function jt(e){return Array.from(e).map(Yr()).filter(t=>!Xr(t))}var Pt=!1,Ae=new Map,Wr=Symbol();function Gr(e){Pt=!0;let t=Symbol();Wr=t,Ae.set(t,[]);let r=()=>{for(;Ae.get(t).length;)Ae.get(t).shift()();Ae.delete(t)},n=()=>{Pt=!1,r()};e(r),n()}function Mt(e){let t=[],r=a=>t.push(a),[n,i]=wr(e);return t.push(i),[{Alpine:q,effect:n,cleanup:r,evaluateLater:x.bind(x,e),evaluate:D.bind(D,e)},()=>t.forEach(a=>a())]}function Ei(e,t){let r=()=>{},n=Ge[t.type]||r,[i,o]=Mt(e);He(e,t.original,o);let s=()=>{e._x_ignore||e._x_ignoreSelf||(n.inline&&n.inline(e,t,i),n=n.bind(n,e,t,i),Pt?Ae.get(Wr).push(n):n())};return s.runCleanups=o,s}var Ye=(e,t)=>({name:r,value:n})=>(r.startsWith(e)&&(r=r.replace(e,t)),{name:r,value:n}),Je=e=>e;function Yr(e=()=>{}){return({name:t,value:r})=>{let{name:n,value:i}=Jr.reduce((o,s)=>s(o),{name:t,value:r});return n!==t&&e(n,t),{name:n,value:i}}}var Jr=[];function me(e){Jr.push(e)}function Xr({name:e}){return Zr().test(e)}var Zr=()=>new RegExp(`^${Lt}([^:^.]+)\\\\b`);function vi(e,t){return({name:r,value:n})=>{r===n&&(n=\"\");let i=r.match(Zr()),o=r.match(/:([a-zA-Z0-9\\-_:]+)/),s=r.match(/\\.[^.\\]]+(?=[^\\]]*$)/g)||[],a=t||e[r]||r;return{type:i?i[1]:null,value:o?o[1]:null,modifiers:s.map(c=>c.replace(\".\",\"\")),expression:n,original:a}}}var It=\"DEFAULT\",Q=[\"ignore\",\"ref\",\"id\",\"data\",\"anchor\",\"bind\",\"init\",\"for\",\"model\",\"modelable\",\"transition\",\"show\",\"if\",It,\"teleport\"];function wi(e,t){let r=Q.indexOf(e.type)===-1?It:e.type,n=Q.indexOf(t.type)===-1?It:t.type;return Q.indexOf(r)-Q.indexOf(n)}function L(e,t){if(typeof ShadowRoot==\"function\"&&e instanceof ShadowRoot){Array.from(e.children).forEach(i=>L(i,t));return}let r=!1;if(t(e,()=>r=!0),r)return;let n=e.firstElementChild;for(;n;)L(n,t,!1),n=n.nextElementSibling}var j=!1;function w(e,t=()=>{}){return(...r)=>j?t(...r):e(...r)}function Qr(e){return(...t)=>j&&e(...t)}var en=[];function F(e){en.push(e)}function tn(e,t){en.forEach(r=>r(e,t)),j=!0,nn(()=>{S(t,(r,n)=>{n(r,()=>{})})}),j=!1}var Xe=!1;function rn(e,t){t._x_dataStack||(t._x_dataStack=e._x_dataStack),j=!0,Xe=!0,nn(()=>{Si(t)}),j=!1,Xe=!1}function Si(e){let t=!1;S(e,(n,i)=>{L(n,(o,s)=>{if(t&&on(o))return s();t=!0,i(o,s)})})}function nn(e){let t=k;Tt((r,n)=>{let i=t(r);return H(i),()=>{}}),e(),Tt(t)}var Ze=0;function sn(e,t){let r=e._x_deferInit;r||(r=e._x_deferInit={pending:0,ownsIgnore:!e._x_ignore,queuedAttributes:new Map},r.ownsIgnore&&(e._x_ignore=!0),Ze++),r.pending++,Promise.resolve(t).catch(n=>{try{Y(n,e)}catch(i){setTimeout(()=>{throw i},0)}}).then(()=>Ai(e,r))}function Ai(e,t){t.pending--,!(t.pending>0)&&(Rr(),!(t.pending>0)&&e._x_deferInit===t&&(delete e._x_deferInit,t.ownsIgnore&&delete e._x_ignore,Ze--,e.isConnected&&(Ti(t),S(e))))}function an(e,t){if(Ze===0)return!1;let r=A(e,n=>n._x_deferInit);return r?(cn(r._x_deferInit,e,t.map(({name:n})=>n)),!0):!1}function cn(e,t,r){let n=e.queuedAttributes.get(t);(!n||n.marker!==t._x_marker)&&(n={marker:t._x_marker,names:new Set},e.queuedAttributes.set(t,n)),r.forEach(i=>n.names.add(i))}function Ti(e){e.queuedAttributes.forEach((t,r)=>{if(!r.isConnected||!r._x_marker||r._x_marker!==t.marker)return;let n=A(r,o=>o._x_deferInit);if(n){cn(n._x_deferInit,r,Array.from(t.names));return}let i=Array.from(t.names).filter(o=>r.hasAttribute(o)).map(o=>({name:o,value:r.getAttribute(o)}));i.length!==0&&ee(r,i).forEach(o=>o())})}F((e,t)=>{Ze!==0&&(!e||e.nodeType!==1||!t||t.nodeType!==1||A(e,r=>r._x_deferInit)&&(t._x_ignore=!0))});function te(e,t,r={},n={}){return e.dispatchEvent(new CustomEvent(t,{detail:r,bubbles:!0,composed:!0,cancelable:!0,...n}))}function T(e,...t){console.warn(`Alpine Warning: ${e}`,...t)}var ln=!1;function fn(){ln&&T(\"Alpine has already been initialized on this page. Calling Alpine.start() more than once can cause problems.\"),ln=!0,document.body||T(\"Unable to initialize. Trying to load Alpine before `\u003cbody>` is available. Did you forget to add `defer` in Alpine's `\u003cscript>` tag?\"),te(document,\"alpine:init\"),te(document,\"alpine:initializing\"),we(),Nr(t=>S(t,L)),de(t=>C(t)),Be((t,r)=>{an(t,r)||ee(t,r).forEach(n=>n())});let e=t=>!re(t.parentElement,!0);Array.from(document.querySelectorAll(pn().join(\",\"))).filter(e).forEach(t=>{S(t)}),te(document,\"alpine:initialized\"),setTimeout(()=>{Ni()})}var Ft=[],un=[];function dn(){return Ft.map(e=>e())}function pn(){return Ft.concat(un).map(e=>e())}function Qe(e){Ft.push(e)}function et(e){un.push(e)}function re(e,t=!1){return A(e,r=>{if((t?pn():dn()).some(i=>r.matches(i)))return!0})}function A(e,t){if(e){if(t(e))return e;if(e._x_teleportBack)return A(e._x_teleportBack,t);if(e.parentNode instanceof ShadowRoot)return A(e.parentNode.host,t);if(e.parentElement)return A(e.parentElement,t)}}function on(e){return dn().some(t=>e.matches(t))}var hn=[];function mn(e){hn.push(e)}var Oi=1;function S(e,t=L,r=()=>{}){A(e,n=>n._x_ignore)||Gr(()=>{t(e,(n,i)=>{n._x_marker||(r(n,i),hn.forEach(o=>o(n,i)),ee(n,n.attributes).forEach(o=>o()),n._x_ignore||(n._x_marker=Oi++),n._x_ignore&&i())})})}function C(e,t=L){t(e,r=>{Cr(r),Ot(r),delete r._x_marker})}function Ni(){[[\"ui\",\"dialog\",[\"[x-dialog], [x-popover]\"]],[\"anchor\",\"anchor\",[\"[x-anchor]\"]],[\"sort\",\"sort\",[\"[x-sort]\"]]].forEach(([t,r,n])=>{Kr(r)||n.some(i=>{if(document.querySelector(i))return T(`found \"${i}\", but missing ${t} plugin`),!0})})}var Vt=[],$t=!1;function _e(e=()=>{}){return queueMicrotask(()=>{$t||setTimeout(()=>{tt()})}),new Promise(t=>{Vt.push(()=>{e(),t()})})}function tt(){for($t=!1;Vt.length;)Vt.shift()()}function _n(){$t=!0}function Te(e,t){return Array.isArray(t)?gn(e,t.join(\" \")):typeof t==\"object\"&&t!==null?Ci(e,t):typeof t==\"function\"?Te(e,t()):gn(e,t)}function Bt(e){return e.split(/\\s/).filter(Boolean)}function gn(e,t){let r=i=>Bt(i).filter(o=>!e.classList.contains(o)).filter(Boolean),n=i=>(e.classList.add(...i),()=>{e.classList.remove(...i)});return t=t===!0?t=\"\":t||\"\",n(r(t))}function Ci(e,t){let r=Object.entries(t).flatMap(([s,a])=>a?Bt(s):!1).filter(Boolean),n=Object.entries(t).flatMap(([s,a])=>a?!1:Bt(s)).filter(Boolean),i=[],o=[];return n.forEach(s=>{e.classList.contains(s)&&(e.classList.remove(s),o.push(s))}),r.forEach(s=>{e.classList.contains(s)||(e.classList.add(s),i.push(s))}),()=>{o.forEach(s=>e.classList.add(s)),i.forEach(s=>e.classList.remove(s))}}function ne(e,t){return typeof t==\"object\"&&t!==null?Ri(e,t):Di(e,t)}function Ri(e,t){let r={};return Object.entries(t).forEach(([n,i])=>{r[n]=e.style[n],n.startsWith(\"--\")||(n=Mi(n)),e.style.setProperty(n,i)}),setTimeout(()=>{e.style.length===0&&e.removeAttribute(\"style\")}),()=>{ne(e,r)}}function Di(e,t){let r=e.getAttribute(\"style\",t);return e.setAttribute(\"style\",t),()=>{e.setAttribute(\"style\",r||\"\")}}function Mi(e){return e.replace(/([a-z])([A-Z])/g,\"$1-$2\").toLowerCase()}function Oe(e,t=()=>{}){let r=!1;return function(){r?t.apply(this,arguments):(r=!0,e.apply(this,arguments))}}p(\"transition\",(e,{value:t,modifiers:r,expression:n},{evaluate:i})=>{typeof n==\"function\"&&(n=i(n)),n!==!1&&(!n||typeof n==\"boolean\"?Pi(e,r,t):ki(e,n,t))});function ki(e,t,r){xn(e,Te,\"\"),{enter:i=>{e._x_transition.enter.during=i},\"enter-start\":i=>{e._x_transition.enter.start=i},\"enter-end\":i=>{e._x_transition.enter.end=i},leave:i=>{e._x_transition.leave.during=i},\"leave-start\":i=>{e._x_transition.leave.start=i},\"leave-end\":i=>{e._x_transition.leave.end=i}}[r](t)}function Pi(e,t,r){xn(e,ne);let n=!t.includes(\"in\")&&!t.includes(\"out\")&&!r,i=n||t.includes(\"in\")||[\"enter\"].includes(r),o=n||t.includes(\"out\")||[\"leave\"].includes(r);t.includes(\"in\")&&!n&&(t=t.filter((v,fe)=>fe\u003ct.indexOf(\"out\"))),t.includes(\"out\")&&!n&&(t=t.filter((v,fe)=>fe>t.indexOf(\"out\")));let s=!t.includes(\"opacity\")&&!t.includes(\"scale\"),a=s||t.includes(\"opacity\"),c=s||t.includes(\"scale\"),l=a?0:1,f=c?Ne(t,\"scale\",95)/100:1,u=Ne(t,\"delay\",0)/1e3,g=Ne(t,\"origin\",\"center\"),y=\"opacity, transform\",$=Ne(t,\"duration\",150)/1e3,d=Ne(t,\"duration\",75)/1e3,E=\"cubic-bezier(0.4, 0.0, 0.2, 1)\";i&&(e._x_transition.enter.during={transformOrigin:g,transitionDelay:`${u}s`,transitionProperty:y,transitionDuration:`${$}s`,transitionTimingFunction:E},e._x_transition.enter.start={opacity:l,transform:`scale(${f})`},e._x_transition.enter.end={opacity:1,transform:\"scale(1)\"}),o&&(e._x_transition.leave.during={transformOrigin:g,transitionDelay:`${u}s`,transitionProperty:y,transitionDuration:`${d}s`,transitionTimingFunction:E},e._x_transition.leave.start={opacity:1,transform:\"scale(1)\"},e._x_transition.leave.end={opacity:l,transform:`scale(${f})`})}function xn(e,t,r={}){e._x_transition||(e._x_transition={enter:{during:r,start:r,end:r},leave:{during:r,start:r,end:r},in(n=()=>{},i=()=>{}){rt(e,t,{during:this.enter.during,start:this.enter.start,end:this.enter.end},n,i)},out(n=()=>{},i=()=>{}){rt(e,t,{during:this.leave.during,start:this.leave.start,end:this.leave.end},n,i)}})}window.Element.prototype._x_toggleAndCascadeWithTransitions=function(e,t,r,n){let i=document.visibilityState===\"visible\"?requestAnimationFrame:setTimeout,o=()=>i(r);if(t){e._x_transition&&(e._x_transition.enter||e._x_transition.leave)?e._x_transition.enter&&(Object.entries(e._x_transition.enter.during).length||Object.entries(e._x_transition.enter.start).length||Object.entries(e._x_transition.enter.end).length)?e._x_transition.in(r):o():e._x_transition?e._x_transition.in(r):o();return}e._x_hidePromise=e._x_transition?new Promise((s,a)=>{e._x_transition.out(()=>{},()=>s(n)),e._x_transitioning&&e._x_transitioning.beforeCancel(()=>a({isFromCancelledTransition:!0}))}):Promise.resolve(n),queueMicrotask(()=>{let s=yn(e);s?(s._x_hideChildren||(s._x_hideChildren=[]),s._x_hideChildren.push(e)):i(()=>{let a=c=>{let l=Promise.all([c._x_hidePromise,...(c._x_hideChildren||[]).map(a)]).then(([f])=>f?.());return delete c._x_hidePromise,delete c._x_hideChildren,l};a(e).catch(c=>{if(!c.isFromCancelledTransition)throw c})})})};function yn(e){let t=e.parentNode;if(t)return t._x_hidePromise?t:yn(t)}function rt(e,t,{during:r,start:n,end:i}={},o=()=>{},s=()=>{}){if(e._x_transitioning&&e._x_transitioning.cancel(),Object.keys(r).length===0&&Object.keys(n).length===0&&Object.keys(i).length===0){o(),s();return}let a,c,l;Ii(e,{start(){a=t(e,n)},during(){c=t(e,r)},before:o,end(){a(),l=t(e,i)},after:s,cleanup(){c(),l()}})}function Ii(e,t){let r,n,i,o=Oe(()=>{h(()=>{r=!0,n||t.before(),i||(t.end(),tt()),t.after(),e.isConnected&&t.cleanup(),delete e._x_transitioning})});e._x_transitioning={beforeCancels:[],beforeCancel(s){this.beforeCancels.push(s)},cancel:Oe(function(){for(;this.beforeCancels.length;)this.beforeCancels.shift()();o()}),finish:o},h(()=>{t.start(),t.during()}),_n(),requestAnimationFrame(()=>{if(r)return;let s=Number(getComputedStyle(e).transitionDuration.replace(/,.*/,\"\").replace(\"s\",\"\"))*1e3,a=Number(getComputedStyle(e).transitionDelay.replace(/,.*/,\"\").replace(\"s\",\"\"))*1e3;s===0&&(s=Number(getComputedStyle(e).animationDuration.replace(\"s\",\"\"))*1e3),h(()=>{t.before()}),n=!0,requestAnimationFrame(()=>{r||(h(()=>{t.end()}),tt(),setTimeout(e._x_transitioning.finish,s+a),i=!0)})})}function Ne(e,t,r){if(e.indexOf(t)===-1)return r;let n=e[e.indexOf(t)+1];if(!n||t===\"scale\"&&isNaN(n))return r;if(t===\"duration\"||t===\"delay\"){let i=n.match(/([0-9]+)ms/);if(i)return i[1]}return t===\"origin\"&&[\"top\",\"right\",\"left\",\"center\",\"bottom\"].includes(e[e.indexOf(t)+2])?[n,e[e.indexOf(t)+2]].join(\" \"):n}function Ce(e,t,r,n=[]){switch(e._x_bindings||(e._x_bindings=R({})),e._x_bindings[t]=r,t=n.includes(\"camel\")?Ui(t):t,t){case\"value\":Li(e,r);break;case\"style\":Fi(e,r);break;case\"class\":ji(e,r);break;case\"selected\":case\"checked\":Vi(e,t,r);break;default:Ht(e,t,r);break}}function Li(e,t){if(nt(e))e.attributes.value===void 0&&(e.value=t);else if(De(e))Number.isInteger(t)?e.value=t:!Array.isArray(t)&&typeof t!=\"boolean\"&&![null,void 0].includes(t)?e.value=String(t):Array.isArray(t)?e.checked=t.some(r=>qi(r,e.value)):e.checked=!!t;else if(e.tagName===\"SELECT\")Hi(e,t);else if(e.tagName===\"OPTION\")Ht(e,\"value\",t);else{if(e.value===t&&(typeof t!=\"object\"||t===null))return;e.value=t===void 0?\"\":t}}function ji(e,t){e._x_undoAddedClasses&&e._x_undoAddedClasses(),e._x_undoAddedClasses=Te(e,t)}function Fi(e,t){e._x_undoAddedStyles&&e._x_undoAddedStyles(),e._x_undoAddedStyles=ne(e,t)}function Vi(e,t,r){Ht(e,t,r),Bi(e,t,r)}function Ht(e,t,r){[null,void 0,!1].includes(r)&&Ki(t)?e.removeAttribute(t):(bn(t)&&(r=t),Wi(r)&&(r=JSON.stringify(r)),$i(e,t,r))}function $i(e,t,r){e.getAttribute(t)!=r&&e.setAttribute(t,r)}function Bi(e,t,r){e[t]!==r&&(e[t]=r)}function Hi(e,t){let r=[].concat(t).map(n=>n+\"\");Array.from(e.options).forEach(n=>{n.selected=r.includes(n.value)})}function Ui(e){return e.toLowerCase().replace(/-(\\w)/g,(t,r)=>r.toUpperCase())}function qi(e,t){return e==t}function Re(e){return[1,\"1\",\"true\",\"on\",\"yes\",!0].includes(e)?!0:[0,\"0\",\"false\",\"off\",\"no\",!1].includes(e)?!1:e?Boolean(e):null}var zi=new Set([\"allowfullscreen\",\"async\",\"autofocus\",\"autoplay\",\"checked\",\"controls\",\"default\",\"defer\",\"disabled\",\"formnovalidate\",\"inert\",\"ismap\",\"itemscope\",\"loop\",\"multiple\",\"muted\",\"nomodule\",\"novalidate\",\"open\",\"playsinline\",\"readonly\",\"required\",\"reversed\",\"selected\",\"shadowrootclonable\",\"shadowrootdelegatesfocus\",\"shadowrootserializable\"]);function bn(e){return zi.has(e)}function Ki(e){return![\"aria-pressed\",\"aria-checked\",\"aria-expanded\",\"aria-selected\"].includes(e)}function Wi(e){return typeof e==\"object\"&&e!==null}function En(e,t,r){return e._x_bindings&&e._x_bindings[t]!==void 0?e._x_bindings[t]:wn(e,t,r)}function vn(e,t,r,n=!0){if(e._x_bindings&&e._x_bindings[t]!==void 0)return e._x_bindings[t];if(e._x_inlineBindings&&e._x_inlineBindings[t]!==void 0){let i=e._x_inlineBindings[t];return i.extract=n,We(()=>D(e,i.expression))}return wn(e,t,r)}function wn(e,t,r){let n=e.getAttribute(t);return n===null?typeof r==\"function\"?r():r:n===\"\"?!0:bn(t)?!![t,\"true\"].includes(n):n}function De(e){return e.type===\"checkbox\"||e.localName===\"ui-checkbox\"||e.localName===\"ui-switch\"}function nt(e){return e.type===\"radio\"||e.localName===\"ui-radio\"}function it(e,t){let r;return function(){let n=this,i=arguments,o=function(){r=null,e.apply(n,i)};clearTimeout(r),r=setTimeout(o,t)}}function ot(e,t){let r;return function(){let n=this,i=arguments;r||(e.apply(n,i),r=!0,setTimeout(()=>r=!1,t))}}function st({get:e,set:t},{get:r,set:n}){let i=!0,o,s,a=k(()=>{let c=e(),l=r();if(i)n(Ut(c)),i=!1;else{let f=JSON.stringify(c),u=JSON.stringify(l);f!==o?n(Ut(c)):f!==u&&t(Ut(l))}o=JSON.stringify(e()),s=JSON.stringify(r())});return()=>{ue(a),H(a)}}function Ut(e){return typeof e==\"object\"?JSON.parse(JSON.stringify(e)):e}function Sn(e){(Array.isArray(e)?e:[e]).forEach(r=>r(q))}var z={},An=!1;function Tn(e,t){if(An||(z=R(z),An=!0),t===void 0)return z[e];z[e]=t,typeof t==\"object\"&&t!==null&&t._x_interceptor?z[e]=t.initialize(z,e,e,()=>{}):pe(z[e]),typeof t==\"object\"&&t!==null&&t.hasOwnProperty(\"init\")&&typeof t.init==\"function\"&&z[e].init()}function On(){return z}var Nn={};function Cn(e,t){let r=typeof t!=\"function\"?()=>t:t;return e instanceof Element?qt(e,r()):(Nn[e]=r,()=>{})}function Rn(e){return Object.entries(Nn).forEach(([t,r])=>{Object.defineProperty(e,t,{get(){return(...n)=>r(...n)}})}),e}function qt(e,t,r){let n=[];for(;n.length;)n.pop()();let i=Object.entries(t).map(([s,a])=>({name:s,value:a})),o=jt(i);return i=i.map(s=>o.find(a=>a.name===s.name)?{name:`x-bind:${s.name}`,value:`\"${s.value}\"`}:s),ee(e,i,r).map(s=>{n.push(s.runCleanups),s()}),()=>{for(;n.length;)n.pop()()}}var Dn={};function Mn(e,t){Dn[e]=t}function kn(e,t){return Object.entries(Dn).forEach(([r,n])=>{Object.defineProperty(e,r,{get(){return(...i)=>n.bind(t)(...i)},enumerable:!1})}),e}var Gi={get reactive(){return R},get release(){return H},get effect(){return k},get raw(){return At},get transaction(){return Sr},version:\"3.17.4\",flushAndStopDeferringMutations:Mr,dontAutoEvaluateFunctions:We,disableEffectScheduling:Er,startObservingMutations:we,stopObservingMutations:Ct,setReactivityEngine:vr,onAttributeRemoved:He,onAttributesAdded:Be,closestDataStack:U,skipDuringClone:w,onlyDuringClone:Qr,addRootSelector:Qe,addInitSelector:et,setErrorHandler:jr,interceptClone:F,addScopeToNode:P,deferMutations:Dr,mapAttributes:me,evaluateLater:x,interceptInit:mn,initInterceptors:pe,injectMagics:G,setEvaluator:Vr,setRawEvaluator:Br,mergeProxies:I,extractProp:vn,findClosest:A,onElRemoved:de,closestRoot:re,destroyTree:C,interceptor:Ke,transition:rt,setStyles:ne,mutateDom:h,deferInit:sn,directive:p,entangle:st,throttle:ot,debounce:it,evaluate:D,evaluateRaw:Ur,initTree:S,nextTick:_e,prefixed:N,prefix:zr,plugin:Sn,magic:b,store:Tn,start:fn,clone:rn,cloneNode:tn,bound:En,$data:ze,watch:Ve,walk:L,data:Mn,bind:Cn},q=Gi;function zt(e){let t=Object.create(null);for(let r of e.split(\",\"))t[r]=1;return r=>r in t}var Yi=Object.freeze({}),Ca=Object.freeze([]);var ge=Object.assign;var Ji=Object.prototype.hasOwnProperty,at=(e,t)=>Ji.call(e,t),xe=Array.isArray,ye=e=>Pn(e)===\"[object Map]\";var Xi=e=>typeof e==\"string\",be=e=>typeof e==\"symbol\",Ee=e=>e!==null&&typeof e==\"object\";var Zi=Object.prototype.toString,Pn=e=>Zi.call(e),Kt=e=>Pn(e).slice(8,-1);var ct=e=>Xi(e)&&e!==\"NaN\"&&e[0]!==\"-\"&&\"\"+parseInt(e,10)===e;var lt=e=>{let t=Object.create(null);return r=>t[r]||(t[r]=e(r))},Qi=/-\\w/g,Ra=lt(e=>e.replace(Qi,t=>t.slice(1).toUpperCase())),eo=/\\B([A-Z])/g,Da=lt(e=>e.replace(eo,\"-$1\").toLowerCase()),Wt=lt(e=>e.charAt(0).toUpperCase()+e.slice(1)),Ma=lt(e=>e?`on${Wt(e)}`:\"\"),J=(e,t)=>!Object.is(e,t);var to=\"itemscope,allowfullscreen,formnovalidate,ismap,nomodule,novalidate,readonly\";var ka=zt(to+\",async,autofocus,autoplay,controls,default,defer,disabled,inert,loop,open,required,reversed,scoped,seamless,checked,muted,multiple,selected\");function oe(e,...t){console.warn(`[Vue warn] ${e}`,...t)}var Gt;var m;var Yt=new WeakSet,dt=class{constructor(t){this.fn=t,this.deps=void 0,this.depsTail=void 0,this.flags=5,this.next=void 0,this.cleanup=void 0,this.scheduler=void 0,Gt&&(Gt.active?Gt.effects.push(this):this.flags&=-2)}pause(){this.flags|=64}resume(){this.flags&64&&(this.flags&=-65,Yt.has(this)&&(Yt.delete(this),this.trigger()))}notify(){this.flags&2&&!(this.flags&32)||this.flags&8||ro(this)}run(){if(!(this.flags&1))return this.fn();this.flags|=2,In(this),Vn(this);let t=m,r=M;m=this,M=!0;try{return this.fn()}finally{m!==this&&oe(\"Active effect was not restored correctly - this is likely a Vue internal bug.\"),$n(this),m=t,M=r,this.flags&=-3}}stop(){if(this.flags&1){for(let t=this.deps;t;t=t.nextDep)lr(t);this.deps=this.depsTail=void 0,In(this),this.onStop&&this.onStop(),this.flags&=-2}}trigger(){this.flags&64?Yt.add(this):this.scheduler?this.scheduler():this.runIfDirty()}runIfDirty(){Zt(this)&&this.run()}get dirty(){return Zt(this)}},Fn=0,ke,Pe;function ro(e,t=!1){if(e.flags|=8,t){e.next=Pe,Pe=e;return}e.next=ke,ke=e}function ar(){Fn++}function cr(){if(--Fn>0)return;if(Pe){let t=Pe;for(Pe=void 0;t;){let r=t.next;t.next=void 0,t.flags&=-9,t=r}}let e;for(;ke;){let t=ke;for(ke=void 0;t;){let r=t.next;if(t.next=void 0,t.flags&=-9,t.flags&1)try{t.trigger()}catch(n){e||(e=n)}t=r}}if(e)throw e}function Vn(e){for(let t=e.deps;t;t=t.nextDep)t.version=-1,t.prevActiveLink=t.dep.activeLink,t.dep.activeLink=t}function $n(e){let t,r=e.depsTail,n=r;for(;n;){let i=n.prevDep;n.version===-1?(n===r&&(r=i),lr(n),io(n)):t=n,n.dep.activeLink=n.prevActiveLink,n.prevActiveLink=void 0,n=i}e.deps=t,e.depsTail=r}function Zt(e){for(let t=e.deps;t;t=t.nextDep)if(t.dep.version!==t.version||t.dep.computed&&(no(t.dep.computed)||t.dep.version!==t.version))return!0;return!!e._dirty}function no(e){if(e.flags&4&&!(e.flags&16)||(e.flags&=-17,e.globalVersion===pt)||(e.globalVersion=pt,!e.isSSR&&e.flags&128&&(!e.deps&&!e._dirty||!Zt(e))))return;e.flags|=2;let t=e.dep,r=m,n=M;m=e,M=!0;try{Vn(e);let i=e.fn(e._value);(t.version===0||J(i,e._value))&&(e.flags|=128,e._value=i,t.version++)}catch(i){throw t.version++,i}finally{m=r,M=n,$n(e),e.flags&=-3}}function lr(e,t=!1){let{dep:r,prevSub:n,nextSub:i}=e;if(n&&(n.nextSub=i,e.prevSub=void 0),i&&(i.prevSub=n,e.nextSub=void 0),r.subsHead===e&&(r.subsHead=i),r.subs===e&&(r.subs=n,!n&&r.computed)){r.computed.flags&=-5;for(let o=r.computed.deps;o;o=o.nextDep)lr(o,!0)}!t&&!--r.sc&&r.map&&r.map.delete(r.key)}function io(e){let{prevDep:t,nextDep:r}=e;t&&(t.nextDep=r,e.prevDep=void 0),r&&(r.prevDep=t,e.nextDep=void 0)}function Bn(e,t){e.effect instanceof dt&&(e=e.effect.fn);let r=new dt(e);t&&ge(r,t);try{r.run()}catch(i){throw r.stop(),i}let n=r.run.bind(r);return n.effect=r,n}function Hn(e){e.effect.stop()}var M=!0,Un=[];function oo(){Un.push(M),M=!1}function so(){let e=Un.pop();M=e===void 0?!0:e}function In(e){let{cleanup:t}=e;if(e.cleanup=void 0,t){let r=m;m=void 0;try{t()}finally{m=r}}}var pt=0,Qt=class{constructor(t,r){this.sub=t,this.dep=r,this.version=r.version,this.nextDep=this.prevDep=this.nextSub=this.prevSub=this.prevActiveLink=void 0}},er=class{constructor(t){this.computed=t,this.version=0,this.activeLink=void 0,this.subs=void 0,this.map=void 0,this.key=void 0,this.sc=0,this.__v_skip=!0,this.subsHead=void 0}track(t){if(!m||!M||m===this.computed)return;let r=this.activeLink;if(r===void 0||r.sub!==m)r=this.activeLink=new Qt(m,this),m.deps?(r.prevDep=m.depsTail,m.depsTail.nextDep=r,m.depsTail=r):m.deps=m.depsTail=r,qn(r);else if(r.version===-1&&(r.version=this.version,r.nextDep)){let n=r.nextDep;n.prevDep=r.prevDep,r.prevDep&&(r.prevDep.nextDep=n),r.prevDep=m.depsTail,r.nextDep=void 0,m.depsTail.nextDep=r,m.depsTail=r,m.deps===r&&(m.deps=n)}return m.onTrack&&m.onTrack(ge({effect:m},t)),r}trigger(t){this.version++,pt++,this.notify(t)}notify(t){ar();try{for(let r=this.subsHead;r;r=r.nextSub)r.sub.onTrigger&&!(r.sub.flags&8)&&r.sub.onTrigger(ge({effect:r.sub},t));for(let r=this.subs;r;r=r.prevSub)r.sub.notify()&&r.sub.dep.notify()}finally{cr()}}};function qn(e){if(e.dep.sc++,e.sub.flags&4){let t=e.dep.computed;if(t&&!e.dep.subs){t.flags|=20;for(let n=t.deps;n;n=n.nextDep)qn(n)}let r=e.dep.subs;r!==e&&(e.prevSub=r,r&&(r.nextSub=e)),e.dep.subsHead===void 0&&(e.dep.subsHead=e),e.dep.subs=e}}var tr=new WeakMap,ie=Symbol(\"Object iterate\"),rr=Symbol(\"Map keys iterate\"),Le=Symbol(\"Array iterate\");function O(e,t,r){if(M&&m){let n=tr.get(e);n||tr.set(e,n=new Map);let i=n.get(r);i||(n.set(r,i=new er),i.map=n,i.key=r),i.track({target:e,type:t,key:r})}}function X(e,t,r,n,i,o){let s=tr.get(e);if(!s){pt++;return}let a=c=>{c&&c.trigger({target:e,type:t,key:r,newValue:n,oldValue:i,oldTarget:o})};if(ar(),t===\"clear\")s.forEach(a);else{let c=xe(e),l=c&&ct(r);if(c&&r===\"length\"){let f=Number(n);s.forEach((u,g)=>{(g===\"length\"||g===Le||!be(g)&&g>=f)&&a(u)})}else switch((r!==void 0||s.has(void 0))&&a(s.get(r)),l&&a(s.get(Le)),t){case\"add\":c?l&&a(s.get(\"length\")):(a(s.get(ie)),ye(e)&&a(s.get(rr)));break;case\"delete\":c||(a(s.get(ie)),ye(e)&&a(s.get(rr)));break;case\"set\":ye(e)&&a(s.get(ie));break}}cr()}function ve(e){let t=_(e);return t===e?t:(O(t,\"iterate\",Le),ae(e)?t:t.map(ce))}function fr(e){return O(e=_(e),\"iterate\",Le),e}function V(e,t){return se(e)?Jn(e)?je(ce(t)):je(t):ce(t)}var ao={__proto__:null,[Symbol.iterator](){return Jt(this,Symbol.iterator,e=>V(this,e))},concat(...e){return ve(this).concat(...e.map(t=>xe(t)?ve(t):t))},entries(){return Jt(this,\"entries\",e=>(e[1]=V(this,e[1]),e))},every(e,t){return K(this,\"every\",e,t,void 0,arguments)},filter(e,t){return K(this,\"filter\",e,t,r=>r.map(n=>V(this,n)),arguments)},find(e,t){return K(this,\"find\",e,t,r=>V(this,r),arguments)},findIndex(e,t){return K(this,\"findIndex\",e,t,void 0,arguments)},findLast(e,t){return K(this,\"findLast\",e,t,r=>V(this,r),arguments)},findLastIndex(e,t){return K(this,\"findLastIndex\",e,t,void 0,arguments)},forEach(e,t){return K(this,\"forEach\",e,t,void 0,arguments)},includes(...e){return Xt(this,\"includes\",e)},indexOf(...e){return Xt(this,\"indexOf\",e)},join(e){return ve(this).join(e)},lastIndexOf(...e){return Xt(this,\"lastIndexOf\",e)},map(e,t){return K(this,\"map\",e,t,void 0,arguments)},pop(){return Me(this,\"pop\")},push(...e){return Me(this,\"push\",e)},reduce(e,...t){return Ln(this,\"reduce\",e,t)},reduceRight(e,...t){return Ln(this,\"reduceRight\",e,t)},shift(){return Me(this,\"shift\")},some(e,t){return K(this,\"some\",e,t,void 0,arguments)},splice(...e){return Me(this,\"splice\",e)},toReversed(){return ve(this).toReversed()},toSorted(e){return ve(this).toSorted(e)},toSpliced(...e){return ve(this).toSpliced(...e)},unshift(...e){return Me(this,\"unshift\",e)},values(){return Jt(this,\"values\",e=>V(this,e))}};function Jt(e,t,r){let n=fr(e),i=n[t]();return n!==e&&!ae(e)&&(i._next=i.next,i.next=()=>{let o=i._next();return o.done||(o.value=r(o.value)),o}),i}var co=Array.prototype;function K(e,t,r,n,i,o){let s=fr(e),a=s!==e&&!ae(e),c=s[t];if(c!==co[t]){let u=c.apply(e,o);return a?ce(u):u}let l=r;s!==e&&(a?l=function(u,g){return r.call(this,V(e,u),g,e)}:r.length>2&&(l=function(u,g){return r.call(this,u,g,e)}));let f=c.call(s,l,n);return a&&i?i(f):f}function Ln(e,t,r,n){let i=fr(e),o=i!==e&&!ae(e),s=r,a=!1;i!==e&&(o?(a=n.length===0,s=function(l,f,u){return a&&(a=!1,l=V(e,l)),r.call(this,l,V(e,f),u,e)}):r.length>3&&(s=function(l,f,u){return r.call(this,l,f,u,e)}));let c=i[t](s,...n);return a?V(e,c):c}function Xt(e,t,r){let n=_(e);O(n,\"iterate\",Le);let i=n[t](...r);return(i===-1||i===!1)&&Eo(r[0])?(r[0]=_(r[0]),n[t](...r)):i}function Me(e,t,r=[]){oo(),ar();let n=_(e)[t].apply(e,r);return cr(),so(),n}var lo=zt(\"__proto__,__v_isRef,__isVue\"),zn=new Set(Object.getOwnPropertyNames(Symbol).filter(e=>e!==\"arguments\"&&e!==\"caller\").map(e=>Symbol[e]).filter(be));function fo(e){be(e)||(e=String(e));let t=_(this);return O(t,\"has\",e),t.hasOwnProperty(e)}var ht=class{constructor(t=!1,r=!1){this._isReadonly=t,this._isShallow=r}get(t,r,n){if(r===\"__v_skip\")return t.__v_skip;let i=this._isReadonly,o=this._isShallow;if(r===\"__v_isReactive\")return!i;if(r===\"__v_isReadonly\")return i;if(r===\"__v_isShallow\")return o;if(r===\"__v_raw\")return n===(i?o?yo:Gn:o?xo:Wn).get(t)||Object.getPrototypeOf(t)===Object.getPrototypeOf(n)?t:void 0;let s=xe(t);if(!i){let c;if(s&&(c=ao[r]))return c;if(r===\"hasOwnProperty\")return fo}let a=Reflect.get(t,r,Ie(t)?t:n);if((be(r)?zn.has(r):lo(r))||(i||O(t,\"get\",r),o))return a;if(Ie(a)){let c=s&&ct(r)?a:a.value;return i&&Ee(c)?sr(c):c}return Ee(a)?i?sr(a):mt(a):a}},nr=class extends ht{constructor(t=!1){super(!1,t)}set(t,r,n,i){let o=t[r],s=xe(t)&&ct(r);if(!this._isShallow){let l=se(o);if(!ae(n)&&!se(n)&&(o=_(o),n=_(n)),!s&&Ie(o)&&!Ie(n))return l?(oe(`Set operation on key \"${String(r)}\" failed: target is readonly.`,t[r]),!0):(o.value=n,!0)}let a=s?Number(r)\u003ct.length:at(t,r),c=Reflect.set(t,r,n,Ie(t)?t:i);return t===_(i)&&c&&(a?J(n,o)&&X(t,\"set\",r,n,o):X(t,\"add\",r,n)),c}deleteProperty(t,r){let n=at(t,r),i=t[r],o=Reflect.deleteProperty(t,r);return o&&n&&X(t,\"delete\",r,void 0,i),o}has(t,r){let n=Reflect.has(t,r);return(!be(r)||!zn.has(r))&&O(t,\"has\",r),n}ownKeys(t){return O(t,\"iterate\",xe(t)?\"length\":ie),Reflect.ownKeys(t)}},ir=class extends ht{constructor(t=!1){super(!0,t)}set(t,r){return oe(`Set operation on key \"${String(r)}\" failed: target is readonly.`,t),!0}deleteProperty(t,r){return oe(`Delete operation on key \"${String(r)}\" failed: target is readonly.`,t),!0}},uo=new nr,po=new ir;var or=e=>e,ft=e=>Reflect.getPrototypeOf(e);function ho(e,t,r){return function(...n){let i=this.__v_raw,o=_(i),s=ye(o),a=e===\"entries\"||e===Symbol.iterator&&s,c=e===\"keys\"&&s,l=i[e](...n),f=r?or:t?je:ce;return!t&&O(o,\"iterate\",c?rr:ie),ge(Object.create(l),{next(){let{value:u,done:g}=l.next();return g?{value:u,done:g}:{value:a?[f(u[0]),f(u[1])]:f(u),done:g}}})}}function ut(e){return function(...t){{let r=t[0]?`on key \"${t[0]}\" `:\"\";oe(`${Wt(e)} operation ${r}failed: target is readonly.`,_(this))}return e===\"delete\"?!1:e===\"clear\"?void 0:this}}function mo(e,t){let r={get(i){let o=this.__v_raw,s=_(o),a=_(i);e||(J(i,a)&&O(s,\"get\",i),O(s,\"get\",a));let{has:c}=ft(s),l=t?or:e?je:ce;if(c.call(s,i))return l(o.get(i));if(c.call(s,a))return l(o.get(a));o!==s&&o.get(i)},get size(){let i=this.__v_raw;return!e&&O(_(i),\"iterate\",ie),i.size},has(i){let o=this.__v_raw,s=_(o),a=_(i);return e||(J(i,a)&&O(s,\"has\",i),O(s,\"has\",a)),i===a?o.has(i):o.has(i)||o.has(a)},forEach(i,o){let s=this,a=s.__v_raw,c=_(a),l=t?or:e?je:ce;return!e&&O(c,\"iterate\",ie),a.forEach((f,u)=>i.call(o,l(f),l(u),s))}};return ge(r,e?{add:ut(\"add\"),set:ut(\"set\"),delete:ut(\"delete\"),clear:ut(\"clear\")}:{add(i){let o=_(this),s=ft(o),a=_(i),c=!t&&!ae(i)&&!se(i)?a:i;return s.has.call(o,c)||J(i,c)&&s.has.call(o,i)||J(a,c)&&s.has.call(o,a)||(o.add(c),X(o,\"add\",c,c)),this},set(i,o){!t&&!ae(o)&&!se(o)&&(o=_(o));let s=_(this),{has:a,get:c}=ft(s),l=a.call(s,i);l?jn(s,a,i):(i=_(i),l=a.call(s,i));let f=c.call(s,i);return s.set(i,o),l?J(o,f)&&X(s,\"set\",i,o,f):X(s,\"add\",i,o),this},delete(i){let o=_(this),{has:s,get:a}=ft(o),c=s.call(o,i);c?jn(o,s,i):(i=_(i),c=s.call(o,i));let l=a?a.call(o,i):void 0,f=o.delete(i);return c&&X(o,\"delete\",i,void 0,l),f},clear(){let i=_(this),o=i.size!==0,s=ye(i)?new Map(i):new Set(i),a=i.clear();return o&&X(i,\"clear\",void 0,void 0,s),a}}),[\"keys\",\"values\",\"entries\",Symbol.iterator].forEach(i=>{r[i]=ho(i,e,t)}),r}function Kn(e,t){let r=mo(e,t);return(n,i,o)=>i===\"__v_isReactive\"?!e:i===\"__v_isReadonly\"?e:i===\"__v_raw\"?n:Reflect.get(at(r,i)&&i in n?r:n,i,o)}var _o={get:Kn(!1,!1)};var go={get:Kn(!0,!1)};function jn(e,t,r){let n=_(r);if(n!==r&&t.call(e,n)){let i=Kt(e);oe(`Reactive ${i} contains both the raw and reactive versions of the same object${i===\"Map\"?\" as keys\":\"\"}, which can lead to inconsistencies. Avoid differentiating between the raw and reactive versions of an object and only use the reactive version if possible.`)}}var Wn=new WeakMap,xo=new WeakMap,Gn=new WeakMap,yo=new WeakMap;function bo(e){switch(e){case\"Object\":case\"Array\":return 1;case\"Map\":case\"Set\":case\"WeakMap\":case\"WeakSet\":return 2;default:return 0}}function mt(e){return se(e)?e:Yn(e,!1,uo,_o,Wn)}function sr(e){return Yn(e,!0,po,go,Gn)}function Yn(e,t,r,n,i){if(!Ee(e))return oe(`value cannot be made ${t?\"readonly\":\"reactive\"}: ${String(e)}`),e;if(e.__v_raw&&!(t&&e.__v_isReactive)||e.__v_skip||!Object.isExtensible(e))return e;let o=i.get(e);if(o)return o;let s=bo(Kt(e));if(s===0)return e;let a=new Proxy(e,s===2?n:r);return i.set(e,a),a}function Jn(e){return se(e)?Jn(e.__v_raw):!!(e&&e.__v_isReactive)}function se(e){return!!(e&&e.__v_isReadonly)}function ae(e){return!!(e&&e.__v_isShallow)}function Eo(e){return e?!!e.__v_raw:!1}function _(e){let t=e&&e.__v_raw;return t?_(t):e}var ce=e=>Ee(e)?mt(e):e,je=e=>Ee(e)?sr(e):e;function Ie(e){return e?e.__v_isRef===!0:!1}b(\"nextTick\",()=>_e);b(\"dispatch\",e=>te.bind(te,e));b(\"watch\",(e,{evaluateLater:t,cleanup:r})=>(n,i)=>{let o=t(n),a=Ve(()=>{let c;return o(l=>c=l),c},i);r(a)});b(\"store\",On);b(\"data\",e=>ze(e));b(\"root\",e=>re(e));b(\"refs\",e=>(e._x_refs_proxy||(e._x_refs_proxy=I(vo(e))),e._x_refs_proxy));function vo(e){let t=[];return A(e,r=>{r._x_refs&&t.push(r._x_refs)}),t}var ur={};function dr(e){return ur[e]||(ur[e]=0),++ur[e]}function Xn(e,t){return A(e,r=>{if(r._x_ids&&r._x_ids[t])return!0})}function Zn(e,t){e._x_ids||(e._x_ids={}),e._x_ids[t]||(e._x_ids[t]=dr(t))}b(\"id\",(e,{cleanup:t})=>(r,n=null)=>{let i=`${r}${n?`-${n}`:\"\"}`;return wo(e,i,t,()=>{let o=Xn(e,r),s=o?o._x_ids[r]:dr(r);return n?`${r}-${s}-${n}`:`${r}-${s}`})});F((e,t)=>{e._x_id&&(t._x_id=e._x_id)});function wo(e,t,r,n){if(e._x_id||(e._x_id={}),e._x_id[t])return e._x_id[t];let i=n();return e._x_id[t]=i,r(()=>{delete e._x_id[t]}),i}b(\"el\",e=>e);Qn(\"Focus\",\"focus\",\"focus\");Qn(\"Persist\",\"persist\",\"persist\");function Qn(e,t,r){b(t,n=>T(`You can't use [$${t}] without first installing the \"${e}\" plugin here: https://alpinejs.dev/plugins/${r}`,n))}p(\"modelable\",(e,{expression:t},{effect:r,evaluateLater:n,cleanup:i})=>{let o=n(t),s=()=>{let f;return o(u=>f=u),f},a=n(`${t} = __placeholder`),c=f=>a(()=>{},{scope:{__placeholder:f}}),l=s();c(l),queueMicrotask(()=>{if(!e._x_model)return;e._x_removeModelListeners.default();let f=e._x_model.get,u=e._x_model.setWithModifiers,g=st({get(){return f()},set(y){u(y)}},{get(){return s()},set(y){c(y)}});i(g)})});p(\"teleport\",(e,{modifiers:t,expression:r},{cleanup:n})=>{e.tagName.toLowerCase()!==\"template\"&&T(\"x-teleport can only be used on a \u003ctemplate> tag\",e);let i=ei(r),o=e.content.cloneNode(!0).firstElementChild;e._x_teleport=o,o._x_teleportBack=e,e.setAttribute(\"data-teleport-template\",!0),o.setAttribute(\"data-teleport-target\",!0),e._x_forwardEvents&&e._x_forwardEvents.forEach(a=>{o.addEventListener(a,c=>{c.stopPropagation(),e.dispatchEvent(new c.constructor(c.type,c))})}),P(o,{},e);let s=(a,c,l)=>{l.includes(\"prepend\")?c.parentNode.insertBefore(a,c):l.includes(\"append\")?c.parentNode.insertBefore(a,c.nextSibling):c.appendChild(a)};h(()=>{w(()=>{s(o,i,t),S(o)})()}),e._x_teleportPutBack=()=>{let a=ei(r);h(()=>{s(e._x_teleport,a,t)})},n(()=>h(()=>{o.remove(),C(o)}))});var So=document.createElement(\"div\");function ei(e){let t=w(()=>document.querySelector(e),()=>So)();return t||T(`Cannot find x-teleport element for selector: \"${e}\"`),t}var ti=()=>{};ti.inline=(e,{modifiers:t},{cleanup:r})=>{t.includes(\"self\")?e._x_ignoreSelf=!0:e._x_ignore=!0,r(()=>{t.includes(\"self\")?delete e._x_ignoreSelf:delete e._x_ignore})};p(\"ignore\",ti);p(\"effect\",w((e,{expression:t},{effect:r})=>{r(x(e,t))}));function W(e,t,r,n){let i=e,o=c=>n(c),s={},a=(c,l)=>f=>l(c,f);return r.includes(\"dot\")&&(t=Ao(t)),r.includes(\"camel\")&&(t=To(t)),r.includes(\"capture\")&&(s.capture=!0),r.includes(\"window\")&&(i=window),r.includes(\"document\")&&(i=document),r.includes(\"passive\")&&(s.passive=r[r.indexOf(\"passive\")+1]!==\"false\"),o=pr(r,o),r.includes(\"prevent\")&&(o=a(o,(c,l)=>{l.preventDefault(),c(l)})),r.includes(\"stop\")&&(o=a(o,(c,l)=>{l.stopPropagation(),c(l)})),r.includes(\"once\")&&(o=a(o,(c,l)=>{c(l),i.removeEventListener(t,o,s)})),(r.includes(\"away\")||r.includes(\"outside\"))&&(i=document,o=a(o,(c,l)=>{e.contains(l.target)||l.target.isConnected!==!1&&(e.offsetWidth\u003c1&&e.offsetHeight\u003c1||e._x_isShown!==!1&&c(l))})),r.includes(\"self\")&&(o=a(o,(c,l)=>{l.target===e&&c(l)})),t===\"submit\"&&(o=a(o,(c,l)=>{l.target._x_pendingModelUpdates&&l.target._x_pendingModelUpdates.forEach(f=>f()),c(l)})),(No(t)||ni(t))&&(o=a(o,(c,l)=>{Ro(l,r)||c(l)})),i.addEventListener(t,o,s),()=>{i.removeEventListener(t,o,s)}}function pr(e,t){if(e.includes(\"debounce\")){let r=e[e.indexOf(\"debounce\")+1]||\"invalid-wait\",n=_t(r.split(\"ms\")[0])?Number(r.split(\"ms\")[0]):250;t=it(t,n)}if(e.includes(\"throttle\")){let r=e[e.indexOf(\"throttle\")+1]||\"invalid-wait\",n=_t(r.split(\"ms\")[0])?Number(r.split(\"ms\")[0]):250;t=ot(t,n)}return t}function Ao(e){return e.replace(/-/g,\".\")}function To(e){return e.toLowerCase().replace(/-(\\w)/g,(t,r)=>r.toUpperCase())}function _t(e){return!Array.isArray(e)&&!isNaN(e)}function Oo(e){return[\" \",\"_\"].includes(e)?e:e.replace(/([a-z])([A-Z])/g,\"$1-$2\").replace(/[_\\s]/,\"-\").toLowerCase()}function No(e){return[\"keydown\",\"keyup\"].includes(e)}function ni(e){return[\"contextmenu\",\"click\",\"mouse\"].some(t=>e.includes(t))}var Co=[\"window\",\"document\",\"prevent\",\"stop\",\"once\",\"capture\",\"self\",\"away\",\"outside\",\"passive\",\"dot\",\"camel\",\"preserve-scroll\",\"blur\",\"change\",\"lazy\",\"number\",\"boolean\",\"trim\",\"fill\",\"unintrusive\",\"parent\"];function Ro(e,t){let r=t.filter((o,s)=>o===\"false\"&&t[s-1]===\"passive\"?!1:!Co.includes(o));if(r.includes(\"debounce\")){let o=r.indexOf(\"debounce\");r.splice(o,_t((r[o+1]||\"invalid-wait\").split(\"ms\")[0])?2:1)}if(r.includes(\"throttle\")){let o=r.indexOf(\"throttle\");r.splice(o,_t((r[o+1]||\"invalid-wait\").split(\"ms\")[0])?2:1)}if(r.length===0||r.length===1&&ri(e.key).includes(r[0]))return!1;let i=[\"ctrl\",\"shift\",\"alt\",\"meta\",\"cmd\",\"super\"].filter(o=>r.includes(o));return r=r.filter(o=>!i.includes(o)),!(i.length>0&&i.filter(s=>((s===\"cmd\"||s===\"super\")&&(s=\"meta\"),e[`${s}Key`])).length===i.length&&(ni(e.type)||ri(e.key).includes(r[0])))}function ri(e){if(!e)return[];e=Oo(e);let t={ctrl:\"control\",slash:\"/\",space:\" \",spacebar:\" \",cmd:\"meta\",esc:\"escape\",up:\"arrow-up\",down:\"arrow-down\",left:\"arrow-left\",right:\"arrow-right\",period:\".\",comma:\",\",equal:\"=\",minus:\"-\",underscore:\"_\"};return t[e]=e,Object.keys(t).map(r=>{if(t[r]===e)return r}).filter(r=>r)}p(\"model\",(e,{modifiers:t,expression:r},{effect:n,cleanup:i})=>{let o=e;t.includes(\"parent\")&&(o=A(e,d=>d!==e));let s=x(o,r),a;typeof r==\"string\"?a=x(o,`${r} = __placeholder`):typeof r==\"function\"&&typeof r()==\"string\"?a=x(o,`${r()} = __placeholder`):a=()=>{};let c=()=>{let d;return s(E=>d=E),ii(d)?d.get():d},l=d=>{let E;s(v=>E=v),ii(E)?E.set(d):a(()=>{},{scope:{__placeholder:d}})};typeof r==\"string\"&&e.type===\"radio\"&&h(()=>{e.hasAttribute(\"name\")||e.setAttribute(\"name\",r)});let f=t.includes(\"change\")||t.includes(\"lazy\"),u=t.includes(\"blur\"),g=t.includes(\"enter\"),y=f||u||g,$;if(j)$=()=>{};else if(y){let d=[],E=v=>l(gt(e,t,v,c()));if(f&&d.push(W(e,\"change\",t,E)),u&&(d.push(W(e,\"blur\",t,E)),e.form)){let v=e.form,fe=()=>E({target:e});v._x_pendingModelUpdates||(v._x_pendingModelUpdates=[]),v._x_pendingModelUpdates.push(fe),i(()=>{v._x_pendingModelUpdates&&v._x_pendingModelUpdates.splice(v._x_pendingModelUpdates.indexOf(fe),1)})}g&&d.push(W(e,\"keydown\",t,v=>{v.key===\"Enter\"&&E(v)})),$=()=>d.forEach(v=>v())}else{let d=e.tagName.toLowerCase()===\"select\"||[\"checkbox\",\"radio\"].includes(e.type)?\"change\":\"input\";$=W(e,d,t,E=>{l(gt(e,t,E,c()))})}if(t.includes(\"fill\")&&([void 0,null,\"\"].includes(c())||De(e)&&Array.isArray(c())||e.tagName.toLowerCase()===\"select\"&&e.multiple)&&l(gt(e,t,{target:e},c())),e._x_removeModelListeners||(e._x_removeModelListeners={}),e._x_removeModelListeners.default=$,i(()=>e._x_removeModelListeners.default()),e.form){let d=W(e.form,\"reset\",[],E=>{_e(()=>e._x_model&&e._x_model.set(gt(e,t,{target:e},c())))});i(()=>d())}if(e._x_model={get(){return c()},set(d){l(d)},setWithModifiers:pr(t,l)},e._x_forceModelUpdate=d=>{d===void 0&&typeof r==\"string\"&&r.match(/\\./)&&(d=\"\"),h(()=>{De(e)?Array.isArray(d)?e.checked=d.some(E=>E==e.value):e.checked=!!d:nt(e)?typeof d==\"boolean\"?e.checked=Re(e.value)===d:e.checked=e.value==d:Ce(e,\"value\",d)})},e.tagName===\"SELECT\"){let d=new MutationObserver(()=>{e._x_forceModelUpdate(c())});d.observe(e,{childList:!0}),i(()=>d.disconnect())}n(()=>{let d=c();t.includes(\"unintrusive\")&&document.activeElement.isSameNode(e)||e._x_forceModelUpdate(d)})});function gt(e,t,r,n){return h(()=>{if(r instanceof CustomEvent&&r.detail!==void 0)return r.detail!==null&&r.detail!==void 0?r.detail:r.target.value;if(De(e))if(Array.isArray(n)){let i=null;return t.includes(\"number\")?i=hr(r.target.value):t.includes(\"boolean\")?i=Re(r.target.value):i=r.target.value,r.target.checked?n.includes(i)?n:n.concat([i]):n.filter(o=>!Do(o,i))}else return r.target.checked;else{if(e.tagName.toLowerCase()===\"select\"&&e.multiple)return t.includes(\"number\")?Array.from(r.target.selectedOptions).map(i=>{let o=i.value||i.text;return hr(o)}):t.includes(\"boolean\")?Array.from(r.target.selectedOptions).map(i=>{let o=i.value||i.text;return Re(o)}):Array.from(r.target.selectedOptions).map(i=>i.value||i.text);{let i;return nt(e)?r.target.checked?i=r.target.value:i=n:i=r.target.value,t.includes(\"number\")?hr(i):t.includes(\"boolean\")?Re(i):t.includes(\"trim\")?i.trim():i}}})}function hr(e){let t=e?parseFloat(e):null;return Mo(t)?t:e}function Do(e,t){return e==t}function Mo(e){return!Array.isArray(e)&&!isNaN(e)}function ii(e){return e!==null&&typeof e==\"object\"&&typeof e.get==\"function\"&&typeof e.set==\"function\"}p(\"cloak\",e=>queueMicrotask(()=>h(()=>e.removeAttribute(N(\"cloak\")))));et(()=>`[${N(\"init\")}]`);p(\"init\",w((e,{expression:t},{evaluate:r})=>typeof t==\"string\"?!!t.trim()&&r(t,{},!1):r(t,{},!1)));p(\"text\",(e,{expression:t},{effect:r,evaluateLater:n})=>{let i=n(t);r(()=>{i(o=>{h(()=>{e.textContent=o})})})});p(\"html\",(e,{expression:t},{effect:r,evaluateLater:n})=>{let i=n(t);r(()=>{i(o=>{h(()=>{Array.from(e.children).forEach(s=>C(s)),e.innerHTML=o??\"\",e._x_ignoreSelf=!0,S(e),delete e._x_ignoreSelf})})},{priority:\"structural\"})});me(Ye(\":\",Je(N(\"bind:\"))));var oi=(e,{value:t,modifiers:r,expression:n,original:i},{effect:o,cleanup:s})=>{if(!t){let c={};Rn(c),x(e,n)(f=>{qt(e,f,i)},{scope:c});return}if(t===\"key\")return ko(e,n);if(e._x_inlineBindings&&e._x_inlineBindings[t]&&e._x_inlineBindings[t].extract)return;let a=x(e,n);o(()=>a(c=>{c===void 0&&typeof n==\"string\"&&n.match(/\\./)&&(c=\"\"),h(()=>Ce(e,t,c,r))})),s(()=>{e._x_undoAddedClasses&&e._x_undoAddedClasses(),e._x_undoAddedStyles&&e._x_undoAddedStyles()})};oi.inline=(e,{value:t,modifiers:r,expression:n})=>{t&&(e._x_inlineBindings||(e._x_inlineBindings={}),e._x_inlineBindings[t]={expression:n,extract:!1})};p(\"bind\",oi);function ko(e,t){e._x_keyExpression=t}Qe(()=>`[${N(\"data\")}]`);var le=Symbol();p(\"data\",(e,{expression:t},{cleanup:r})=>{if(Io(e))return;let n=e[le];if(n?.expression===t)return;t=t===\"\"?\"{}\":t;let i={};G(i,e);let o={};kn(o,i);let s=D(e,t,{scope:o});(s===void 0||s===!0)&&(s={}),G(s,e);let a;if(n?.reactiveData){a=n.reactiveData,Po(a,s);let l={expression:t};e[le]=l,queueMicrotask(()=>{e[le]===l&&delete e[le]})}else a=R(s);pe(a,r);let c=P(e,a);w(()=>{a.init&&D(e,a.init)})(),r(()=>{a.destroy&&D(e,a.destroy),c();let l={reactiveData:a};e[le]=l,queueMicrotask(()=>{e[le]===l&&delete e[le]})})});function Po(e,t){Object.keys(t).forEach(r=>{let n=Object.getOwnPropertyDescriptor(t,r),i=Object.getOwnPropertyDescriptor(e,r);n.get||n.set||i?.get||i?.set?(i&&delete e[r],i||(e[r]=void 0),n.get||n.set?Object.defineProperty(e,r,n):e[r]=t[r]):e[r]=t[r]}),Object.keys(e).filter(r=>!Object.prototype.hasOwnProperty.call(t,r)).forEach(r=>delete e[r])}F((e,t)=>{e._x_dataStack&&(t._x_dataStack=e._x_dataStack,t.setAttribute(\"data-has-alpine-state\",!0))});function Io(e){return j?Xe?!0:e.hasAttribute(\"data-has-alpine-state\"):!1}p(\"show\",(e,{modifiers:t,expression:r},{effect:n})=>{let i=x(e,r);e._x_doHide||(e._x_doHide=()=>{h(()=>{e.style.setProperty(\"display\",\"none\",t.includes(\"important\")?\"important\":void 0)})}),e._x_doShow||(e._x_doShow=()=>{h(()=>{e.style.length===1&&e.style.display===\"none\"?e.removeAttribute(\"style\"):e.style.removeProperty(\"display\")})});let o=()=>{e._x_doHide(),e._x_isShown=!1},s=()=>{e._x_doShow(),e._x_isShown=!0},a=()=>setTimeout(s),c=Oe(u=>u?s():o(),u=>{typeof e._x_toggleAndCascadeWithTransitions==\"function\"?e._x_toggleAndCascadeWithTransitions(e,u,s,o):u?a():o()}),l,f=!0;n(()=>i(u=>{!f&&u===l||(t.includes(\"immediate\")&&(u?a():o()),c(u),l=u,f=!1)}))});p(\"for\",w((e,{expression:t},{effect:r,cleanup:n})=>{let i=Fo(t),o=x(e,i.items),s=x(e,e._x_keyExpression||\"index\");e._x_lookup=new Map,r(()=>jo(e,i,o,s),{priority:\"structural\"}),n(()=>{e._x_lookup.forEach(a=>h(()=>{C(a),a.remove()})),delete e._x_lookup,delete e._x_lastRenderedEl})}));function Lo(e){return t=>{Object.entries(t).forEach(([r,n])=>{e[r]=n})}}function jo(e,t,r,n){r(i=>{$o(i)&&(i=Array.from({length:i},(l,f)=>f+1)),i==null&&(i=[]),i instanceof Set&&(i=Array.from(i)),i instanceof Map&&(i=Array.from(i));let o=e._x_lookup,s=new Map;e._x_lookup=s;let a=Bo(i),c=Object.entries(i).map(([l,f])=>{a||(l=parseInt(l));let u=Vo(t,f,l,i),g;return n(y=>{typeof y==\"object\"&&T(\"x-for key cannot be an object, it must be a string or an integer\",e),o.has(y)&&(s.set(y,o.get(y)),o.delete(y)),g=y},{scope:{index:l,...u}}),[g,u]});h(()=>{o.forEach(u=>{C(u),u.remove()});let l=new Set,f=e;c.forEach(([u,g])=>{if(s.has(u)){let d=s.get(u);d._x_refreshXForScope(g),f.nextElementSibling!==d&&(f.nextElementSibling&&d.replaceWith(f.nextElementSibling),f.after(d)),f=d,d._x_currentIfEl&&(d.nextElementSibling!==d._x_currentIfEl&&f.after(d._x_currentIfEl),f=d._x_currentIfEl);return}e.content.children.length>1&&T(\"x-for templates require a single root element, additional elements will be ignored.\",e);let y=document.importNode(e.content,!0).firstElementChild,$=R(g);P(y,$,e),y._x_refreshXForScope=Lo($),s.set(u,y),l.add(y),f.after(y),f=y}),l.forEach(u=>S(u)),f!==e?e._x_lastRenderedEl=f:delete e._x_lastRenderedEl})})}function Fo(e){let t=/,([^,\\}\\]]*)(?:,([^,\\}\\]]*))?$/,r=/^\\s*\\(|\\)\\s*$/g,n=/([\\s\\S]*?)\\b(?:in|of)\\b([\\s\\S]*)/,i=e.match(n);if(!i)return;let o={};o.items=i[2].trim();let s=i[1].replace(r,\"\").trim(),a=s.match(t);return a?(o.item=s.replace(t,\"\").trim(),o.index=a[1].trim(),a[2]&&(o.collection=a[2].trim())):o.item=s,o}function Vo(e,t,r,n){let i={};return/^\\[.*\\]$/.test(e.item)&&Array.isArray(t)?e.item.replace(\"[\",\"\").replace(\"]\",\"\").split(\",\").map(s=>s.trim()).forEach((s,a)=>{i[s]=t[a]}):/^\\{.*\\}$/.test(e.item)&&!Array.isArray(t)&&typeof t==\"object\"?e.item.replace(\"{\",\"\").replace(\"}\",\"\").split(\",\").map(s=>s.trim()).forEach(s=>{i[s]=t[s]}):i[e.item]=t,e.index&&(i[e.index]=r),e.collection&&(i[e.collection]=n),i}function $o(e){return typeof e!=\"object\"&&!isNaN(e)}function Bo(e){return typeof e==\"object\"&&!Array.isArray(e)}function si(){}si.inline=(e,{expression:t},{cleanup:r})=>{let n=re(e);n&&(n._x_refs||(n._x_refs={}),n._x_refs[t]=e,r(()=>delete n._x_refs[t]))};p(\"ref\",si);p(\"if\",w((e,{expression:t},{effect:r,cleanup:n})=>{e.tagName.toLowerCase()!==\"template\"&&T(\"x-if can only be used on a \u003ctemplate> tag\",e);let i=x(e,t),o=()=>{if(e._x_currentIfEl)return e._x_currentIfEl;let a=e.content.cloneNode(!0).firstElementChild;return P(a,{},e),h(()=>{e.after(a),S(a)}),e._x_currentIfEl=a,e._x_lastRenderedEl=a,e._x_undoIf=()=>{h(()=>{C(a),a.remove()}),delete e._x_currentIfEl,delete e._x_lastRenderedEl},a},s=()=>{e._x_undoIf&&(e._x_undoIf(),delete e._x_undoIf)};r(()=>i(a=>{a?o():s()}),{priority:\"structural\"}),n(()=>e._x_undoIf&&e._x_undoIf())}));p(\"id\",(e,{expression:t},{evaluate:r})=>{r(t).forEach(i=>Zn(e,i))});F((e,t)=>{e._x_ids&&(t._x_ids=e._x_ids)});me(Ye(\"@\",Je(N(\"on:\"))));p(\"on\",w((e,{value:t,modifiers:r,expression:n},{cleanup:i})=>{let o=n?x(e,n):()=>{};e.tagName.toLowerCase()===\"template\"&&(e._x_forwardEvents||(e._x_forwardEvents=[]),e._x_forwardEvents.includes(t)||e._x_forwardEvents.push(t));let s=W(e,t,r,a=>{o(()=>{},{scope:{$event:a},params:[a]})});i(()=>s())}));xt(\"Collapse\",\"collapse\",\"collapse\");xt(\"Intersect\",\"intersect\",\"intersect\");xt(\"Focus\",\"trap\",\"focus\");xt(\"Mask\",\"mask\",\"mask\");function xt(e,t,r){p(t,n=>T(`You can't use [x-${t}] without first installing the \"${e}\" plugin here: https://alpinejs.dev/plugins/${r}`,n))}q.setEvaluator(Hr);q.setRawEvaluator(qr);q.setReactivityEngine({reactive:mt,effect:(e,t={})=>{let r;return r=Bn(e,{scheduler:()=>{r&&(t.scheduler?t.scheduler(r):r())}}),r},release:Hn,raw:_});var mr=q;window.Alpine=mr;queueMicrotask(()=>{mr.start()});})();\n/*! Bundled license information:\n\n@vue/shared/dist/shared.esm-bundler.js:\n  (**\n  * @vue/shared v3.5.41\n  * (c) 2018-present Yuxi (Evan) You and Vue contributors\n  * @license MIT\n  **)\n\n@vue/reactivity/dist/reactivity.esm-bundler.js:\n  (**\n  * @vue/reactivity v3.5.41\n  * (c) 2018-present Yuxi (Evan) You and Vue contributors\n  * @license MIT\n  **)\n*/\n\u003c/script>\n\u003cscript data-quirk-shell=\"chrome\">/*\n * Shared page chrome for built artifacts: the light/dark/auto theme toggle and\n * window.quirkData(), the one way page code reads its data. Plain script, no network calls.\n *\n * Theme: the toggle sets data-theme on \u003chtml> and, in step with the effective theme (the toggle,\n * or the OS scheme in auto mode, followed live), adds or removes the Web Awesome class wa-dark.\n * Whenever the mode or the effective theme changes, a \"quirk-theme\" CustomEvent fires on document\n * with detail {mode: \"auto\"|\"light\"|\"dark\", effective: \"light\"|\"dark\"}; pages rebuild charts on it.\n *\n * quirkData() resolves from \u003cscript type=\"application/json\" id=\"quirk-data\"> when present,\n * otherwise from the file the viewer picks in \u003cinput type=\"file\" id=\"quirk-data-picker\">.\n * JSON parses as-is; CSV becomes an array of row objects keyed by the header row (values stay\n * strings). Picking a different file re-resolves: quirkData() returns the latest pick, and\n * window.quirkData.onChange(callback) calls callback(data) after every pick.\n *\n * Nav: when the page has a .q-nav, the rail link for the section being read gets\n * aria-current=\"location\" and loses it elsewhere. Without a nav nothing is observed.\n */\n(function () {\n  \"use strict\";\n\n  var STORAGE_KEY = \"quirk-theme\";\n  var MODES = [\"auto\", \"light\", \"dark\"];\n  var root = document.documentElement;\n\n  function storedMode() {\n    try {\n      var value = window.localStorage.getItem(STORAGE_KEY);\n      return MODES.indexOf(value) >= 0 ? value : \"auto\";\n    } catch (e) {\n      return \"auto\";\n    }\n  }\n\n  function storeMode(mode) {\n    try {\n      if (mode === \"auto\") {\n        window.localStorage.removeItem(STORAGE_KEY);\n      } else {\n        window.localStorage.setItem(STORAGE_KEY, mode);\n      }\n    } catch (e) {\n      /* storage can be blocked; the toggle still works for this page view */\n    }\n  }\n\n  function currentMode() {\n    var attr = root.getAttribute(\"data-theme\");\n    return attr === \"light\" || attr === \"dark\" ? attr : \"auto\";\n  }\n\n  var darkQuery =\n    typeof window.matchMedia === \"function\" ? window.matchMedia(\"(prefers-color-scheme: dark)\") : null;\n  var lastState = null;\n\n  function effectiveTheme(mode) {\n    if (mode === \"auto\") {\n      return darkQuery && darkQuery.matches ? \"dark\" : \"light\";\n    }\n    return mode;\n  }\n\n  function setDarkClass(on) {\n    if (root.classList) {\n      if (on) {\n        root.classList.add(\"wa-dark\");\n      } else {\n        root.classList.remove(\"wa-dark\");\n      }\n      return;\n    }\n    var rest = String(root.className || \"\")\n      .split(/\\s+/)\n      .filter(function (name) {\n        return name && name !== \"wa-dark\";\n      });\n    if (on) {\n      rest.push(\"wa-dark\");\n    }\n    root.className = rest.join(\" \");\n  }\n\n  function announce(mode, effective) {\n    if (typeof CustomEvent !== \"function\" || typeof document.dispatchEvent !== \"function\") {\n      return;\n    }\n    document.dispatchEvent(\n      new CustomEvent(\"quirk-theme\", { detail: { mode: mode, effective: effective } })\n    );\n  }\n\n  function syncTheme(notify) {\n    var mode = currentMode();\n    var effective = effectiveTheme(mode);\n    setDarkClass(effective === \"dark\");\n    var changed = !lastState || lastState.mode !== mode || lastState.effective !== effective;\n    lastState = { mode: mode, effective: effective };\n    if (notify && changed) {\n      announce(mode, effective);\n    }\n  }\n\n  function applyMode(mode) {\n    if (mode === \"auto\") {\n      root.removeAttribute(\"data-theme\");\n    } else {\n      root.setAttribute(\"data-theme\", mode);\n    }\n    syncTheme(true);\n  }\n\n  function watchOsScheme() {\n    if (!darkQuery) {\n      return;\n    }\n    var onChange = function () {\n      syncTheme(true);\n    };\n    if (typeof darkQuery.addEventListener === \"function\") {\n      darkQuery.addEventListener(\"change\", onChange);\n    } else if (typeof darkQuery.addListener === \"function\") {\n      darkQuery.addListener(onChange);\n    }\n  }\n\n  function paintToggle(button) {\n    var mode = currentMode();\n    button.textContent = \"Theme: \" + mode;\n    button.setAttribute(\"data-mode\", mode);\n    button.setAttribute(\"aria-label\", \"Color theme: \" + mode + \". Activate to change.\");\n  }\n\n  function initToggle() {\n    var initial = storedMode();\n    if (initial === \"auto\") {\n      root.removeAttribute(\"data-theme\");\n    } else {\n      root.setAttribute(\"data-theme\", initial);\n    }\n    syncTheme(false);\n    watchOsScheme();\n    var button = document.querySelector(\"[data-quirk-theme-toggle]\");\n    if (!button) {\n      button = document.createElement(\"button\");\n      button.setAttribute(\"type\", \"button\");\n      button.setAttribute(\"data-quirk-theme-toggle\", \"\");\n      button.className = \"q-theme-toggle\";\n      document.body.appendChild(button);\n    }\n    paintToggle(button);\n    button.addEventListener(\"click\", function () {\n      var next = MODES[(MODES.indexOf(currentMode()) + 1) % MODES.length];\n      applyMode(next);\n      storeMode(next);\n      paintToggle(button);\n    });\n  }\n\n  function parseCSV(text) {\n    var rows = [];\n    var row = [];\n    var cell = \"\";\n    var quoted = false;\n    var i = 0;\n    var src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;\n    while (i \u003c src.length) {\n      var ch = src.charAt(i);\n      if (quoted) {\n        if (ch === '\"') {\n          if (src.charAt(i + 1) === '\"') {\n            cell += '\"';\n            i += 1;\n          } else {\n            quoted = false;\n          }\n        } else {\n          cell += ch;\n        }\n      } else if (ch === '\"') {\n        quoted = true;\n      } else if (ch === \",\") {\n        row.push(cell);\n        cell = \"\";\n      } else if (ch === \"\\n\" || ch === \"\\r\") {\n        if (ch === \"\\r\" && src.charAt(i + 1) === \"\\n\") {\n          i += 1;\n        }\n        row.push(cell);\n        rows.push(row);\n        row = [];\n        cell = \"\";\n      } else {\n        cell += ch;\n      }\n      i += 1;\n    }\n    if (cell !== \"\" || row.length > 0) {\n      row.push(cell);\n      rows.push(row);\n    }\n    rows = rows.filter(function (r) {\n      return !(r.length === 1 && r[0] === \"\");\n    });\n    if (rows.length === 0) {\n      return [];\n    }\n    var keys = rows[0];\n    return rows.slice(1).map(function (r) {\n      var obj = {};\n      for (var k = 0; k \u003c keys.length; k += 1) {\n        obj[keys[k]] = k \u003c r.length ? r[k] : \"\";\n      }\n      return obj;\n    });\n  }\n\n  function parseData(text, name) {\n    var body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;\n    if (/\\.csv$/i.test(name)) {\n      return parseCSV(body);\n    }\n    if (/\\.json$/i.test(name)) {\n      return JSON.parse(body);\n    }\n    try {\n      return JSON.parse(body);\n    } catch (e) {\n      return parseCSV(body);\n    }\n  }\n\n  function readFile(file) {\n    if (typeof file.text === \"function\") {\n      return file.text();\n    }\n    return new Promise(function (resolve, reject) {\n      var reader = new FileReader();\n      reader.onload = function () {\n        resolve(String(reader.result));\n      };\n      reader.onerror = function () {\n        reject(reader.error);\n      };\n      reader.readAsText(file);\n    });\n  }\n\n  function reportError(err) {\n    var status = document.getElementById(\"quirk-data-status\");\n    var message = \"Could not read that file: \" + (err && err.message ? err.message : err);\n    if (status) {\n      status.textContent = message;\n    }\n  }\n\n  var pickedResolve = null;\n  var pickedPromise = null;\n  var pickSeq = 0;\n  var changeCallbacks = [];\n\n  function newPickedPromise() {\n    pickedPromise = new Promise(function (resolve) {\n      pickedResolve = resolve;\n    });\n  }\n\n  function deliver(value) {\n    if (pickedResolve) {\n      pickedResolve(value);\n      pickedResolve = null;\n    } else {\n      pickedPromise = Promise.resolve(value);\n    }\n    changeCallbacks.slice().forEach(function (callback) {\n      try {\n        callback(value);\n      } catch (e) {\n        reportError(e);\n      }\n    });\n  }\n\n  newPickedPromise();\n\n  document.addEventListener(\"change\", function (event) {\n    var target = event.target;\n    if (!target || target.id !== \"quirk-data-picker\" || !target.files || !target.files[0]) {\n      return;\n    }\n    var file = target.files[0];\n    pickSeq += 1;\n    var seq = pickSeq;\n    readFile(file)\n      .then(function (text) {\n        var value = parseData(text, file.name || \"\");\n        if (seq === pickSeq) {\n          deliver(value);\n        }\n      })\n      .catch(reportError);\n  });\n\n  var embeddedPromise = null;\n\n  function loadEmbedded(embedded) {\n    if (!embeddedPromise) {\n      try {\n        embeddedPromise = Promise.resolve(JSON.parse(embedded.textContent));\n      } catch (e) {\n        embeddedPromise = Promise.reject(e);\n      }\n    }\n    return embeddedPromise;\n  }\n\n  window.quirkData = function () {\n    var embedded = document.getElementById(\"quirk-data\");\n    return embedded ? loadEmbedded(embedded) : pickedPromise;\n  };\n  window.quirkData.parseCSV = parseCSV;\n  window.quirkData.onChange = function (callback) {\n    if (typeof callback === \"function\") {\n      changeCallbacks.push(callback);\n    }\n  };\n\n  function initNav() {\n    var nav = document.querySelector(\".q-nav\");\n    if (!nav) {\n      return;\n    }\n    var links = [];\n    var headings = [];\n    var anchors = nav.querySelectorAll(\".q-nav-rail a[href^='#']\");\n    for (var i = 0; i \u003c anchors.length; i += 1) {\n      var heading = document.getElementById(anchors[i].getAttribute(\"href\").slice(1));\n      if (heading) {\n        links.push(anchors[i]);\n        headings.push(heading);\n      }\n    }\n    if (headings.length === 0) {\n      return;\n    }\n    var current = -1;\n    var mark = function () {\n      var line = window.innerHeight * 0.3;\n      var next = -1;\n      for (var k = 0; k \u003c headings.length; k += 1) {\n        if (headings[k].getBoundingClientRect().top \u003c= line) {\n          next = k;\n        }\n      }\n      var root = document.documentElement;\n      var scrollable = root.scrollHeight - window.innerHeight;\n      if (scrollable > 0 && window.pageYOffset >= scrollable - 2) {\n        next = headings.length - 1;\n      }\n      if (next === current) {\n        return;\n      }\n      if (current >= 0) {\n        links[current].removeAttribute(\"aria-current\");\n      }\n      if (next >= 0) {\n        links[next].setAttribute(\"aria-current\", \"location\");\n      }\n      current = next;\n    };\n    var queued = false;\n    var schedule = function () {\n      if (queued) {\n        return;\n      }\n      queued = true;\n      window.requestAnimationFrame(function () {\n        queued = false;\n        mark();\n      });\n    };\n    window.addEventListener(\"scroll\", schedule, { passive: true });\n    window.addEventListener(\"resize\", schedule);\n    mark();\n  }\n\n  function init() {\n    initToggle();\n    initNav();\n  }\n\n  if (document.readyState === \"loading\") {\n    document.addEventListener(\"DOMContentLoaded\", init);\n  } else {\n    init();\n  }\n})();\n\u003c/script>\n\u003c/body>\n\u003c/html>\n"}</script>
+<script>/**
+ * Pure logic for the mock review harness. Loaded two ways: inlined as a classic script in
+ * mock-harness.html (exposes `QuirkMockCore`) and `require`d by app/scripts/check-harness.ts.
+ * No DOM access, no network, so every rule here is testable from Node.
+ */
+(function (root) {
+  'use strict'
+
+  var PIN_ID = /^mock:v([1-9][0-9]{0,3})\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/([a-z0-9][a-z0-9._-]{0,79})\/x([0-9]{1,3})-y([0-9]{1,3})$/
+
+  function clampPct(n) {
+    var v = Math.round(Number(n))
+    if (!isFinite(v)) return 0
+    return Math.max(0, Math.min(100, v))
+  }
+
+  /** Parses a pin block id into its parts, or returns null for anything that is not exactly a pin id. */
+  function parsePinId(id) {
+    if (typeof id !== 'string') return null
+    var m = PIN_ID.exec(id)
+    if (!m) return null
+    var x = Number(m[5])
+    var y = Number(m[6])
+    if (x > 100 || y > 100) return null
+    return { version: Number(m[1]), screen: m[2], state: m[3], pin: m[4], x: x, y: y }
+  }
+
+  /** Builds a pin block id; offsets are rounded and clamped to 0-100, anything else invalid throws. */
+  function formatPinId(p) {
+    var id = 'mock:v' + p.version + '/' + p.screen + '/' + p.state + '/' + p.pin + '/x' + clampPct(p.x) + '-y' + clampPct(p.y)
+    if (!parsePinId(id)) throw new Error('invalid pin id parts: ' + id)
+    return id
+  }
+
+  /**
+   * Decides how a pin is shown while `viewed` is on screen.
+   *   draw        its own version: drawn at the element plus offset
+   *   reanchored  older version and the element key still exists: drawn there with a "from vN" badge
+   *   orphaned    older version and the key is gone: listed, never drawn on another element
+   *   hidden      newer than the version viewed (or than the latest)
+   * `keys` is the set (or array) of data-pin keys present in the pin's screen and state in the viewed version.
+   */
+  function placePin(pin, viewed, latest, keys) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var present = keys instanceof Set ? keys.has(pin.pin) : Array.isArray(keys) && keys.indexOf(pin.pin) !== -1
+    return present ? 'reanchored' : 'orphaned'
+  }
+
+  /**
+   * Placement of a pin from the viewed version's own screen inventory. A pin of an older version whose
+   * screen or state the viewed version no longer lists is orphaned. When the screen and state exist,
+   * `keysFor(screen, state)` returns the data-pin keys rendered there (array or Set), or null when that
+   * screen is not rendered right now, which leaves the pin `unknown`: neither orphaned nor drawn.
+   */
+  function classifyPin(pin, viewed, latest, doc, keysFor) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var screen = screenList(doc).filter(function (s) { return s.id === pin.screen })[0]
+    if (!screen || !Array.isArray(screen.states) || screen.states.indexOf(pin.state) === -1) return 'orphaned'
+    var keys = keysFor(pin.screen, pin.state)
+    if (keys === null || keys === undefined) return 'unknown'
+    return placePin(pin, viewed, latest, keys)
+  }
+
+  /**
+   * The data-pin keys a pin's screen and state offers for classification, as a Set, or null for "cannot
+   * tell yet". `keys` is the array of keys found in the viewed document, or null when no element for the
+   * screen exists there. A missing screen element is only evidence of absence once the viewed document
+   * has loaded and the pin's screen is the one on show; before that, or for another screen, it is unknown.
+   */
+  function viewedKeys(loaded, currentScreen, screenId, keys) {
+    if (keys !== null && keys !== undefined) return new Set(keys)
+    return loaded && currentScreen === screenId ? new Set() : null
+  }
+
+  /**
+   * The elements of a screen that carry data-pin for `state`: the screen element itself (when it has a
+   * data-pin) followed by its descendants. `descendants` is every `[data-pin]` node inside `scr`.
+   */
+  function pinNodes(scr, state, descendants) {
+    var all = [scr].concat(Array.prototype.slice.call(descendants))
+    return all.filter(function (p) {
+      if (p.getAttribute('data-pin') === null) return false
+      var st = p.closest('[data-state]')
+      if (!st || st === scr || !scr.contains(st)) return true
+      return !state || st.getAttribute('data-state') === state
+    })
+  }
+
+  function screenList(doc) {
+    if (Array.isArray(doc)) return doc
+    return doc && Array.isArray(doc.screens) ? doc.screens : []
+  }
+
+  function isKnownScreen(doc, id) {
+    return screenList(doc).some(function (s) { return s.id === id })
+  }
+
+  /** Inventory screen ids not yet visited, in inventory order. */
+  function unvisitedScreens(doc, visited) {
+    var seen = visited instanceof Set ? visited : new Set(visited || [])
+    return screenList(doc)
+      .map(function (s) { return s.id })
+      .filter(function (id) { return !seen.has(id) })
+  }
+
+  /** Elements with no repo component while the repo has a UI layer. */
+  function deriveGaps(doc) {
+    if (!doc || doc.ui_layer !== true) return []
+    var gaps = []
+    screenList(doc).forEach(function (s) {
+      ;(s.elements || []).forEach(function (e) {
+        if (e.component === null) gaps.push({ screen: s.id, pin: e.pin, label: e.label })
+      })
+    })
+    return gaps
+  }
+
+  /** Screen id named by `#/<id>`; an empty hash is the first screen, an unknown id is returned as is. */
+  function currentScreenId(hash, doc) {
+    var h = String(hash || '').replace(/^#/, '').replace(/^\//, '')
+    var id = h.split(/[/?]/)[0]
+    try {
+      id = decodeURIComponent(id)
+    } catch (e) {
+      // keep the raw text
+    }
+    if (id) return id
+    var screens = screenList(doc)
+    return screens.length ? screens[0].id : null
+  }
+
+  var RAW_TEXT = { script: 1, style: 1, textarea: 1, title: 1, xmp: 1, iframe: 1, noembed: 1, noframes: 1, noscript: 1 }
+
+  /**
+   * Inserts <base href="about:srcdoc"> as the first child of the mock's real <head>. Comments, raw-text
+   * elements (script, style, ...) and quoted attribute values are skipped, so `<head>` text inside them is
+   * never mistaken for the head. With no head before the body, one is created right after <html>, else
+   * after the doctype, else at the start.
+   */
+  function withBase(html) {
+    var base = '<base href="about:srcdoc">'
+    var len = html.length
+    var i = 0
+    var doctypeEnd = 0
+    var htmlEnd = -1
+    var sawTag = false
+    while (i < len) {
+      var lt = html.indexOf('<', i)
+      if (lt === -1) break
+      var next = html.charAt(lt + 1)
+      if (html.substr(lt, 4) === '<!--') {
+        var close = html.indexOf('-->', lt + 2)
+        i = close === -1 ? len : close + 3
+        continue
+      }
+      if (next === '!' || next === '?' || next === '/') {
+        var gt = html.indexOf('>', lt + 2)
+        if (next === '!' && !sawTag && gt !== -1 && /^<!doctype/i.test(html.substr(lt, 9))) doctypeEnd = gt + 1
+        i = gt === -1 ? len : gt + 1
+        continue
+      }
+      if (!/[a-zA-Z]/.test(next)) {
+        i = lt + 1
+        continue
+      }
+      var j = lt + 1
+      while (j < len && !/[\s/>]/.test(html.charAt(j))) j += 1
+      var name = html.slice(lt + 1, j).toLowerCase()
+      while (j < len && html.charAt(j) !== '>') {
+        if (html.charAt(j) === '=') {
+          j += 1
+          while (j < len && /\s/.test(html.charAt(j))) j += 1
+          var q = html.charAt(j)
+          if (q === '"' || q === "'") {
+            var endQuote = html.indexOf(q, j + 1)
+            j = endQuote === -1 ? len : endQuote + 1
+          }
+          continue
+        }
+        j += 1
+      }
+      var tagEnd = j < len ? j + 1 : len
+      sawTag = true
+      if (name === 'head') return html.slice(0, tagEnd) + base + html.slice(tagEnd)
+      if (name === 'body' || name === 'frameset') break
+      if (name === 'html' && htmlEnd === -1) htmlEnd = tagEnd
+      i = tagEnd
+      if (RAW_TEXT[name] === 1) {
+        var closer = new RegExp('</' + name + '(?=[\\s/>])', 'ig')
+        closer.lastIndex = tagEnd
+        var found = closer.exec(html)
+        i = found ? found.index : len
+      }
+    }
+    var pos = htmlEnd !== -1 ? htmlEnd : doctypeEnd
+    return html.slice(0, pos) + '<head>' + base + '</head>' + html.slice(pos)
+  }
+
+  /**
+   * Whether the version registered under `boot.version` was replaced after this page was served. Only
+   * app mode compares, and only when both sides carry a revision.
+   */
+  function isStale(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.mocks || !snap.mocks.revisions) return false
+    var current = snap.mocks.revisions[String(boot.version)]
+    return typeof boot.revision === 'string' && typeof current === 'string' && current !== boot.revision
+  }
+
+  /** Whether comment mode and the verdict bar are allowed for this boot and snapshot. */
+  function canReview(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.step) return false
+    if (isStale(boot, snap)) return false
+    if (snap.step_state !== 'open') return false
+    if (snap.step.kind !== 'mock-review' || snap.step.version !== boot.version) return false
+    return !!snap.mocks && snap.mocks.latest === boot.version
+  }
+
+  /** Integer percentage offset of a point inside a box, clamped to 0-100. */
+  function offsetPct(rect, clientX, clientY) {
+    if (!rect.width || !rect.height) return { x: 0, y: 0 }
+    return {
+      x: clampPct(((clientX - rect.left) / rect.width) * 100),
+      y: clampPct(((clientY - rect.top) / rect.height) * 100),
+    }
+  }
+
+  function lastAgentMessage(thread) {
+    var msgs = (thread && thread.messages) || []
+    for (var i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].from === 'agent') return msgs[i]
+    return null
+  }
+
+  var api = {
+    parsePinId: parsePinId,
+    formatPinId: formatPinId,
+    placePin: placePin,
+    classifyPin: classifyPin,
+    viewedKeys: viewedKeys,
+    pinNodes: pinNodes,
+    isStale: isStale,
+    isKnownScreen: isKnownScreen,
+    unvisitedScreens: unvisitedScreens,
+    deriveGaps: deriveGaps,
+    currentScreenId: currentScreenId,
+    withBase: withBase,
+    canReview: canReview,
+    offsetPct: offsetPct,
+    lastAgentMessage: lastAgentMessage,
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else root.QuirkMockCore = api
+})(typeof globalThis !== 'undefined' ? globalThis : this)
+</script>
+<script>
+(function () {
+  'use strict'
+  var Core = window.QuirkMockCore
+  var bootNode = document.querySelector('script[type="application/json"]')
+  var boot = null
+  try { boot = JSON.parse(bootNode.textContent) } catch (e) { boot = null }
+  var $ = function (id) { return document.getElementById(id) }
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag)
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k]
+      if (v === null || v === undefined || v === false) return
+      if (k === 'class') n.className = v
+      else if (k === 'text') n.textContent = v
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v)
+      else n.setAttribute(k, v === true ? '' : v)
+    })
+    ;(kids || []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return
+      n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
+    })
+    return n
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild) }
+
+  if (!boot || !boot.screens) {
+    document.body.insertBefore(el('p', { text: 'This page needs a mock to review. It was opened without one.', style: 'padding:16px' }), document.body.firstChild)
+    return
+  }
+
+  var appMode = boot.mode === 'app' && !!boot.token
+  var screens = boot.screens.screens || []
+  var uiLayer = boot.screens.ui_layer === true
+  var changed = new Set(boot.changed || [])
+  var gaps = Core.deriveGaps(boot.screens)
+  var frame = $('mock-frame')
+  var frameBox = $('frame-box')
+
+  var S = {
+    mode: 'interact',
+    viewport: 'desktop',
+    showChanges: false,
+    screenId: Core.currentScreenId('', boot.screens),
+    states: {},
+    visited: new Set(),
+    marks: new Set(),
+    snap: null,
+    paused: false,
+    openThread: null,
+    note: null,
+    panel: null,
+    changesText: '',
+    submitting: false,
+    verdictError: '',
+    notice: '',
+    noticeError: false,
+  }
+  var inner = null
+  var hoverEl = null
+  var dotPos = {}
+  var noticeTimer = null
+  var frameTick = 0
+
+  var visitedKey = 'quirk-mock-visited-v' + boot.version
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(visitedKey) || '[]')
+    if (Array.isArray(saved)) saved.forEach(function (id) { S.visited.add(id) })
+  } catch (e) { /* storage can be unavailable; visited then lives for this page only */ }
+  function saveVisited() {
+    try { sessionStorage.setItem(visitedKey, JSON.stringify(Array.from(S.visited))) } catch (e) { /* see above */ }
+  }
+
+  // ---- derived values -------------------------------------------------------
+  function screenById(id) {
+    for (var i = 0; i < screens.length; i += 1) if (screens[i].id === id) return screens[i]
+    return null
+  }
+  function currentState() {
+    var s = screenById(S.screenId)
+    if (!s || !s.states || !s.states.length) return null
+    return S.states[s.id] || s.states[0]
+  }
+  function latestVersion() {
+    return S.snap && S.snap.mocks && S.snap.mocks.latest ? S.snap.mocks.latest : boot.latest
+  }
+  function versionList() {
+    var v = S.snap && S.snap.mocks && S.snap.mocks.versions ? S.snap.mocks.versions : boot.versions
+    return v && v.length ? v : [boot.version]
+  }
+  function canReview() { return Core.canReview(boot, S.snap) }
+  function staleVersion() { return Core.isStale(boot, S.snap) }
+  function readOnlyVersion() { return appMode && S.snap !== null && boot.version !== latestVersion() }
+
+  // ---- inner document lookups (attribute compares avoid selector escaping) ----
+  function findAttr(nodes, attr, value) {
+    for (var i = 0; i < nodes.length; i += 1) if (nodes[i].getAttribute(attr) === value) return nodes[i]
+    return null
+  }
+  function screenEl(id) {
+    return inner ? findAttr(inner.doc.querySelectorAll('[data-screen]'), 'data-screen', id) : null
+  }
+  function stateEls(scr) {
+    return Array.prototype.filter.call(scr.querySelectorAll('[data-state]'), function (e) { return e.closest('[data-screen]') === scr })
+  }
+  /** Elements keyed with data-pin in a screen and state, or null when the screen is not in the DOM. */
+  function pinEls(screenId, state) {
+    var scr = screenEl(screenId)
+    if (!scr) return null
+    var states = stateEls(scr)
+    if (states.length && state && !findAttr(states, 'data-state', state)) return []
+    return Core.pinNodes(scr, state, scr.querySelectorAll('[data-pin]'))
+  }
+  function visibleBox(node) {
+    var r = node.getBoundingClientRect()
+    return r.width > 0 || r.height > 0 ? r : null
+  }
+  function inventoryLabel(key) {
+    var s = screenById(S.screenId)
+    var elements = (s && s.elements) || []
+    for (var i = 0; i < elements.length; i += 1) {
+      if (elements[i].pin !== key) continue
+      if (uiLayer) return elements[i].component === null ? 'gap' : elements[i].component
+      return elements[i].label
+    }
+    return ''
+  }
+
+  // ---- pins -----------------------------------------------------------------
+  /** Every thread that is a pin, with its placement relative to the version on screen. */
+  function pinThreads() {
+    var out = []
+    var threads = (S.snap && S.snap.threads) || []
+    var n = 0
+    threads.forEach(function (t) {
+      var pin = Core.parsePinId(t.block_id)
+      if (!pin) return
+      n += 1
+      var placement = Core.classifyPin(pin, boot.version, latestVersion(), boot.screens, function (screenId, state) {
+        var els = pinEls(screenId, state)
+        return Core.viewedKeys(!!inner, S.screenId, screenId, els === null ? null : els.map(function (e) { return e.getAttribute('data-pin') }))
+      })
+      out.push({ n: n, thread: t, pin: pin, placement: placement })
+    })
+    return out.filter(function (p) { return p.placement !== 'hidden' })
+  }
+
+  function renderOverlay() {
+    var changesLayer = $('layer-changes')
+    var pinsLayer = $('layer-pins')
+    clear(changesLayer)
+    clear(pinsLayer)
+    dotPos = {}
+    if (!inner) return
+    if (S.showChanges) {
+      Array.prototype.forEach.call(inner.doc.querySelectorAll('[data-pin]'), function (node) {
+        if (!changed.has(node.getAttribute('data-pin'))) return
+        var r = visibleBox(node)
+        if (!r) return
+        changesLayer.appendChild(el('div', { class: 'box changed', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [el('span', { class: 'tag', text: 'changed' })]))
+      })
+    }
+    if (appMode) {
+      var state = currentState()
+      pinThreads().forEach(function (p) {
+        if (p.placement !== 'draw' && p.placement !== 'reanchored') return
+        if (p.pin.screen !== S.screenId || (state && p.pin.state !== state)) return
+        var els = pinEls(p.pin.screen, p.pin.state) || []
+        var target = null
+        for (var i = 0; i < els.length; i += 1) {
+          if (els[i].getAttribute('data-pin') === p.pin.pin && visibleBox(els[i])) { target = els[i]; break }
+        }
+        if (!target) return
+        var r = target.getBoundingClientRect()
+        var left = r.left + (p.pin.x / 100) * r.width
+        var top = r.top + (p.pin.y / 100) * r.height
+        dotPos[p.thread.id] = { left: left, top: top }
+        var cls = 'pin' + (p.thread.resolution ? ' resolved' : '') + (S.openThread === p.thread.id ? ' selected' : '')
+        pinsLayer.appendChild(el('button', {
+          type: 'button',
+          class: cls,
+          style: 'left:' + left + 'px;top:' + top + 'px',
+          'aria-label': 'Pin ' + p.n + (p.thread.resolution ? ' (resolved)' : ''),
+          onclick: function (ev) { ev.stopPropagation(); selectThread(p.thread.id, false) },
+          text: String(p.n),
+        }))
+      })
+    }
+    renderThreadPop()
+  }
+
+  function messageNode(m, isLastReply) {
+    return el('div', { class: 'msg ' + (m.from === 'agent' ? 'agent' : 'user') + (isLastReply ? ' last-reply' : '') }, [
+      el('span', { class: 'who', text: m.from === 'agent' ? 'Agent' : 'You' }),
+      el('span', { text: String(m.text) }),
+    ])
+  }
+  function threadBody(p) {
+    var reply = Core.lastAgentMessage(p.thread)
+    var wrap = el('div', { class: 'thread' })
+    if (p.thread.resolution) {
+      wrap.appendChild(el('div', { class: 'meta', text: 'Resolved' + (typeof p.thread.resolution === 'string' ? ': ' + p.thread.resolution : '') }))
+      if (reply) wrap.appendChild(messageNode(reply, true))
+      var rest = p.thread.messages.filter(function (m) { return m !== reply })
+      rest.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    } else {
+      p.thread.messages.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    }
+    return wrap
+  }
+
+  function renderThreadPop() {
+    var layer = $('layer-pop')
+    layer.querySelectorAll('.pop.thread-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    if (!S.openThread || !dotPos[S.openThread]) return
+    var p = pinThreads().filter(function (x) { return x.thread.id === S.openThread })[0]
+    if (!p) return
+    var at = dotPos[S.openThread]
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(at.left, boxW - 308))
+    var pop = el('div', { class: 'pop thread-pop', style: 'left:' + left + 'px;top:' + (at.top + 16) + 'px' }, [
+      el('h3', { text: 'Pin ' + p.n + ' on ' + p.pin.pin }),
+      el('div', { class: 'meta', text: p.placement === 'reanchored' ? 'Placed in v' + p.pin.version + ', shown on the same element here' : 'v' + p.pin.version }),
+      threadBody(p),
+      el('div', { class: 'row' }, [el('button', { type: 'button', text: 'Close', onclick: function () { S.openThread = null; renderOverlay(); renderRail() } })]),
+    ])
+    layer.appendChild(pop)
+  }
+
+  var noteShown = null
+  var noteUi = null
+  var NOTE_CLOSED_REASON = 'This review is no longer open for comments. Your text is kept so you can copy it.'
+
+  function syncNoteGate() {
+    if (!noteUi) return
+    var open = canReview()
+    noteUi.send.disabled = !open || noteUi.busy
+    if (!open) noteUi.err.textContent = NOTE_CLOSED_REASON
+    else if (noteUi.err.textContent === NOTE_CLOSED_REASON) noteUi.err.textContent = ''
+  }
+
+  function renderNote() {
+    var layer = $('layer-pop')
+    if (S.note && S.note === noteShown && layer.querySelector('.pop.note-pop')) { syncNoteGate(); return }
+    noteUi = null
+    layer.querySelectorAll('.pop.note-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    noteShown = S.note
+    if (!S.note) return
+    var note = S.note
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(note.x, boxW - 308))
+    var area = el('textarea', { 'aria-label': 'Comment', placeholder: 'What should change here?' })
+    var err = el('span', { class: 'err' })
+    var send = el('button', { type: 'button', class: 'primary', text: 'Send' })
+    var cancel = el('button', { type: 'button', text: 'Cancel', onclick: function () { S.note = null; renderNote() } })
+    var ui = { send: send, err: err, busy: false }
+    send.addEventListener('click', function () {
+      if (!canReview()) { syncNoteGate(); return }
+      var text = area.value.trim()
+      if (!text) { err.textContent = 'Write a comment first.'; return }
+      ui.busy = true
+      send.disabled = true
+      cancel.disabled = true
+      err.textContent = ''
+      postEvent('comment', { block_id: note.blockId, text: text }, {}).then(function (result) {
+        ui.busy = false
+        if (result === 'ok') {
+          S.note = null
+          renderNote()
+          setNotice('Comment sent.', false)
+          pollNow()
+        } else {
+          cancel.disabled = false
+          err.textContent = 'Could not send. Try again.'
+          syncNoteGate()
+        }
+      })
+    })
+    var pop = el('div', { class: 'pop note-pop', style: 'left:' + left + 'px;top:' + (note.y + 10) + 'px', role: 'dialog', 'aria-label': 'New comment' }, [
+      el('h3', { text: 'Comment on ' + note.label }),
+      area,
+      el('div', { class: 'row' }, [err, cancel, send]),
+    ])
+    layer.appendChild(pop)
+    noteUi = ui
+    syncNoteGate()
+    area.focus()
+  }
+
+  function selectThread(id, navigate) {
+    S.openThread = S.openThread === id && !navigate ? null : id
+    var p = pinThreads().filter(function (x) { return x.thread.id === id })[0]
+    if (navigate && p && inner && p.placement !== 'orphaned') {
+      var s = screenById(p.pin.screen)
+      if (s && s.states.indexOf(p.pin.state) !== -1) S.states[s.id] = p.pin.state
+      if (p.pin.screen !== S.screenId) {
+        goToScreen(p.pin.screen)
+        S.openThread = id
+      }
+    }
+    renderAll()
+  }
+
+  // ---- hover and click in the mock -----------------------------------------
+  function commentAllowed() { return S.mode === 'comment' && canReview() }
+
+  function onInnerMove(ev) {
+    if (!commentAllowed()) return clearHover()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (node === hoverEl) return
+    hoverEl = node
+    paintHover()
+  }
+  function clearHover() {
+    if (!hoverEl) return
+    hoverEl = null
+    paintHover()
+  }
+  function paintHover() {
+    var layer = $('layer-hover')
+    clear(layer)
+    if (!hoverEl || !hoverEl.isConnected) return
+    var r = visibleBox(hoverEl)
+    if (!r) return
+    var label = inventoryLabel(hoverEl.getAttribute('data-pin'))
+    layer.appendChild(el('div', { class: 'box hover', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [label ? el('span', { class: 'tag', text: label }) : null]))
+  }
+  function onInnerClick(ev) {
+    if (!commentAllowed()) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (!node) {
+      setNotice('This element has no pin key, so it cannot take a comment. Hover to see which elements can.', true)
+      return
+    }
+    var state = currentState()
+    if (!screenById(S.screenId) || !state) {
+      setNotice('Open a screen from the rail first. Comments need a screen and state from the inventory.', true)
+      return
+    }
+    var r = node.getBoundingClientRect()
+    var off = Core.offsetPct(r, ev.clientX, ev.clientY)
+    var blockId
+    try {
+      blockId = Core.formatPinId({ version: boot.version, screen: S.screenId, state: state, pin: node.getAttribute('data-pin'), x: off.x, y: off.y })
+    } catch (e) {
+      setNotice('This element\'s pin key is not valid, so it cannot take a comment.', true)
+      return
+    }
+    S.openThread = null
+    S.note = { blockId: blockId, x: ev.clientX, y: ev.clientY, label: inventoryLabel(node.getAttribute('data-pin')) || node.getAttribute('data-pin') }
+    renderOverlay()
+    renderNote()
+  }
+
+  // ---- inner frame wiring ---------------------------------------------------
+  function applyStates() {
+    var scr = screenEl(S.screenId)
+    if (!scr) return
+    var cur = currentState()
+    stateEls(scr).forEach(function (node) {
+      var hide = node.getAttribute('data-state') !== cur
+      if (node.hidden !== hide) node.hidden = hide
+    })
+  }
+  function refreshFrame() {
+    frameTick = 0
+    if (!inner) return
+    applyStates()
+    renderOverlay()
+    paintHover()
+    renderRail()
+  }
+  function scheduleRefresh() {
+    if (frameTick) return
+    frameTick = requestAnimationFrame(refreshFrame)
+  }
+  function onInnerHash() {
+    if (!inner) return
+    var nextId = Core.currentScreenId(inner.win.location.hash, boot.screens)
+    var moved = nextId !== S.screenId
+    S.screenId = nextId
+    if (Core.isKnownScreen(boot.screens, S.screenId) && !S.visited.has(S.screenId)) {
+      S.visited.add(S.screenId)
+      saveVisited()
+    }
+    if (moved) {
+      S.note = null
+      S.openThread = null
+    }
+    hoverEl = null
+    renderAll()
+  }
+  function goToScreen(id) {
+    if (!inner) return
+    inner.win.location.hash = '#/' + id
+    onInnerHash()
+  }
+  function attach() {
+    var win = frame.contentWindow
+    var doc = null
+    try { doc = frame.contentDocument } catch (e) { doc = null }
+    if (!doc || !doc.documentElement) {
+      inner = null
+      setNotice('The mock document could not be read, so review tools are unavailable.', true)
+      return
+    }
+    inner = { win: win, doc: doc }
+    var style = doc.createElement('style')
+    style.textContent = '[hidden]{display:none !important}'
+    ;(doc.head || doc.documentElement).appendChild(style)
+    win.addEventListener('hashchange', onInnerHash)
+    win.addEventListener('resize', scheduleRefresh)
+    doc.addEventListener('scroll', scheduleRefresh, true)
+    doc.addEventListener('click', onInnerClick, true)
+    doc.addEventListener('mousemove', onInnerMove, true)
+    doc.documentElement.addEventListener('mouseleave', clearHover)
+    if (win.MutationObserver && doc.body) new win.MutationObserver(scheduleRefresh).observe(doc.body, { childList: true, subtree: true })
+    onInnerHash()
+  }
+
+  // ---- rail -----------------------------------------------------------------
+  function pinCountFor(list, id) {
+    return list.filter(function (p) { return p.pin.screen === id }).length
+  }
+  function renderRail() {
+    var rail = $('rail')
+    var list = appMode ? pinThreads() : []
+    var reviewing = canReview()
+    clear(rail)
+    rail.appendChild(el('h2', { text: 'Screens' }))
+    var ul = el('ul')
+    screens.forEach(function (s) {
+      var seen = S.visited.has(s.id)
+      var count = pinCountFor(list, s.id)
+      var item = el('li', { class: 'screen-item' + (s.id === S.screenId ? ' current' : '') }, [
+        el('button', { type: 'button', class: 'go', 'aria-current': s.id === S.screenId ? 'page' : null, onclick: function () { goToScreen(s.id) } }, [
+          el('span', { class: 'dot' + (seen ? ' visited' : ''), title: seen ? 'Visited' : 'Not visited' }),
+          el('span', { class: 'title', text: s.title }),
+          el('span', { class: 'count', text: (seen ? 'visited' : 'not visited') + (appMode ? ', ' + count + (count === 1 ? ' pin' : ' pins') : '') }),
+        ]),
+      ])
+      if (reviewing) {
+        var box = el('input', { type: 'checkbox', 'aria-label': 'Mark ' + s.title + ' as reviewed' })
+        box.checked = S.marks.has(s.id)
+        box.addEventListener('change', function () { if (box.checked) S.marks.add(s.id); else S.marks.delete(s.id) })
+        item.appendChild(el('label', { class: 'mark', title: 'Mark this screen as reviewed' }, [box, 'ok']))
+      }
+      ul.appendChild(item)
+    })
+    rail.appendChild(ul)
+
+    var cur = screenById(S.screenId)
+    if (!cur && S.screenId) {
+      rail.appendChild(el('p', { class: 'note' }, [el('span', { class: 'chip warn', text: 'Screen "' + S.screenId + '" is not in the inventory' })]))
+    }
+    if (cur && cur.skipped_states && cur.skipped_states.length) {
+      rail.appendChild(el('h2', { text: 'Skipped states here' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, cur.skipped_states.map(function (k) { return el('li', { text: k.state + ': ' + k.reason }) })))
+    }
+    var gapsHere = gaps.filter(function (g) { return g.screen === S.screenId })
+    if (gapsHere.length) {
+      rail.appendChild(el('h2', { text: 'Gaps on this screen' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, gapsHere.map(function (g) { return el('li', { text: g.label + ': no matching component' }) })))
+    }
+
+    if (appMode && list.length) {
+      var orphaned = list.filter(function (p) { return p.placement === 'orphaned' })
+      var placed = list.filter(function (p) { return p.placement !== 'orphaned' })
+      if (placed.length) {
+        rail.appendChild(el('h2', { text: 'Pins' }))
+        placed.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+      if (orphaned.length) {
+        rail.appendChild(el('h2', { text: 'Orphaned pins' }))
+        orphaned.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+    }
+  }
+  function pinRow(p) {
+    var open = S.openThread === p.thread.id
+    var first = p.thread.messages[0]
+    var badges = []
+    if (p.thread.resolution) badges.push(el('span', { class: 'badge ok', text: 'resolved' }))
+    if (p.placement === 'reanchored') badges.push(el('span', { class: 'badge', text: 'from v' + p.pin.version }))
+    if (p.placement === 'orphaned') badges.push(el('span', { class: 'badge warn', text: 'element removed in v' + boot.version }))
+    var screen = screenById(p.pin.screen)
+    var head = el('button', { type: 'button', class: 'head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { selectThread(p.thread.id, true) } }, [
+      el('strong', { text: 'Pin ' + p.n }),
+      ' ',
+      el('span', { class: 'meta', text: (screen ? screen.title : p.pin.screen) + ' / ' + p.pin.state + ' / ' + p.pin.pin }),
+      ...badges,
+      el('div', { text: first ? String(first.text).slice(0, 90) : '' }),
+    ])
+    var row = el('div', { class: 'pin-row' + (open ? ' selected' : '') }, [head])
+    var reply = p.thread.resolution ? Core.lastAgentMessage(p.thread) : null
+    if (open) row.appendChild(threadBody(p))
+    else if (reply) row.appendChild(el('div', { class: 'thread' }, [messageNode(reply, true)]))
+    return row
+  }
+
+  // ---- toolbar, banner, verdict bar ----------------------------------------
+  function setNotice(text, isError) {
+    S.notice = text
+    S.noticeError = !!isError
+    clearTimeout(noticeTimer)
+    renderStatus()
+    if (text) noticeTimer = setTimeout(function () { S.notice = ''; renderStatus() }, 6000)
+  }
+  function renderStatus() {
+    var node = $('status')
+    var text = S.paused ? 'Lost contact with the companion, retrying' : S.notice
+    node.textContent = text
+    node.className = 'status' + (S.paused || S.noticeError ? ' error' : '')
+  }
+  function pressed(id, on) { $(id).setAttribute('aria-pressed', on ? 'true' : 'false') }
+
+  function renderToolbar() {
+    $('version-chip').textContent = 'Mock v' + boot.version + (!appMode || boot.version === latestVersion() ? '' : ' (not latest)')
+    var wrap = $('version-wrap')
+    var picker = $('version-picker')
+    if (appMode) {
+      wrap.hidden = false
+      clear(picker)
+      var latest = latestVersion()
+      versionList().forEach(function (v) {
+        var o = el('option', { value: String(v), text: 'v' + v + (v === latest ? ' (latest)' : '') })
+        if (v === boot.version) o.selected = true
+        picker.appendChild(o)
+      })
+    }
+    var reviewing = canReview()
+    if (!reviewing && S.mode === 'comment') { S.mode = 'interact'; clearHover() }
+    pressed('mode-interact', S.mode === 'interact')
+    pressed('mode-comment', S.mode === 'comment')
+    var cm = $('mode-comment')
+    cm.hidden = !appMode
+    cm.disabled = !reviewing
+    cm.title = reviewing ? 'Click an element to pin a comment' : (readOnlyVersion() ? 'Only the latest version takes comments' : 'Comments are open while a review is waiting on you')
+    pressed('vp-desktop', S.viewport === 'desktop')
+    pressed('vp-mobile', S.viewport === 'mobile')
+    frameBox.className = 'frame-box' + (S.viewport === 'mobile' ? ' mobile' : '')
+    var sw = $('state-switch')
+    clear(sw)
+    var s = screenById(S.screenId)
+    if (s && s.states && s.states.length > 1) {
+      sw.hidden = false
+      s.states.forEach(function (st) {
+        sw.appendChild(el('button', { type: 'button', 'aria-pressed': currentState() === st ? 'true' : 'false', onclick: function () { S.states[s.id] = st; S.note = null; renderAll() }, text: st }))
+      })
+    } else sw.hidden = true
+    renderStatus()
+  }
+
+  function renderBanner() {
+    var b = $('banner')
+    clear(b)
+    if (!appMode) {
+      b.hidden = false
+      b.appendChild(el('span', { text: 'Mock v' + boot.version + ' · not the product' }))
+    } else if (staleVersion()) {
+      b.hidden = false
+      b.appendChild(el('span', { role: 'alert', text: 'This version was updated \u2014 reload to review it' }))
+      b.appendChild(el('button', { type: 'button', text: 'Reload', onclick: function () { window.location.reload() } }))
+    } else if (readOnlyVersion()) {
+      b.hidden = false
+      var latest = latestVersion()
+      b.appendChild(el('span', { text: 'v' + boot.version + ' is read-only. New comments go on v' + latest + '.' }))
+      b.appendChild(el('button', { type: 'button', text: 'Go to v' + latest, onclick: function () { goToVersion(latest) } }))
+    } else b.hidden = true
+  }
+  function goToVersion(v) {
+    window.location.href = '/_quirk/mock/' + encodeURIComponent(String(v)) + '?t=' + encodeURIComponent(boot.token)
+  }
+
+  var verdictSig = ''
+  function renderVerdict() {
+    var bar = $('verdict')
+    if (!appMode) { bar.hidden = true; return }
+    var reviewing = canReview()
+    var unvisited = Core.unvisitedScreens(boot.screens, S.visited)
+    var sig = JSON.stringify([reviewing, S.panel, S.submitting, S.verdictError, unvisited])
+    if (sig === verdictSig) return
+    verdictSig = sig
+    var typing = document.activeElement && bar.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA'
+      ? { start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd }
+      : null
+    clear(bar)
+    if (!reviewing) {
+      bar.hidden = true
+      return
+    }
+    bar.hidden = false
+    bar.appendChild(el('strong', { text: 'Your verdict' }))
+    var busy = S.submitting
+    bar.appendChild(el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Looks right', onclick: onLooksRight }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Needs changes', onclick: function () { S.panel = 'changes'; S.verdictError = ''; renderVerdict() } }))
+    bar.appendChild(el('span', { class: 'spacer' }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Skip review', onclick: function () { submitVerdict('skip', null) } }))
+    if (S.verdictError) bar.appendChild(el('span', { class: 'err', role: 'alert', text: S.verdictError }))
+    if (S.panel === 'confirm') {
+      var names = unvisited.map(function (id) { var s = screenById(id); return s ? s.title : id })
+      bar.appendChild(el('div', { class: 'panel' }, [
+        el('div', { text: 'You have not opened ' + names.join(', ') + '. Sign off anyway?' }),
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Confirm: looks right', onclick: function () { submitVerdict('looks-right', null) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Keep reviewing', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+    if (S.panel === 'changes') {
+      var area = el('textarea', { 'aria-label': 'Overall comment (optional)', placeholder: 'Overall comment (optional)' })
+      area.value = S.changesText
+      area.addEventListener('input', function () { S.changesText = area.value })
+      if (typing) {
+        queueMicrotask(function () {
+          area.focus()
+          area.setSelectionRange(typing.start, typing.end)
+        })
+      }
+      bar.appendChild(el('div', { class: 'panel' }, [
+        area,
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Send: needs changes', onclick: function () { submitVerdict('needs-changes', S.changesText.trim()) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Cancel', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+  }
+  function onLooksRight() {
+    S.verdictError = ''
+    if (Core.unvisitedScreens(boot.screens, S.visited).length) { S.panel = 'confirm'; renderVerdict() } else submitVerdict('looks-right', null)
+  }
+  function submitVerdict(verdict, comment) {
+    if (S.submitting || !canReview()) return
+    var ids = screens.map(function (s) { return s.id })
+    var payload = {
+      verdict: verdict,
+      visited: ids.filter(function (id) { return S.visited.has(id) }),
+      marks: ids.filter(function (id) { return S.marks.has(id) }),
+    }
+    if (comment) payload.comment = comment
+    S.submitting = true
+    S.verdictError = ''
+    renderVerdict()
+    var step = S.snap.step
+    postEvent('submit', payload, { nonce: step.nonce, step: step.id }).then(function (result) {
+      S.submitting = false
+      if (result === 'ok') {
+        S.panel = null
+        setNotice('Verdict sent.', false)
+      } else if (result === 'superseded') {
+        S.panel = null
+        S.verdictError = 'That review was replaced by a newer one. Refreshing.'
+      } else S.verdictError = 'Could not send the verdict. Try again.'
+      renderVerdict()
+      pollNow()
+    })
+  }
+
+  function renderAll() {
+    renderToolbar()
+    renderBanner()
+    applyStates()
+    renderRail()
+    renderOverlay()
+    renderNote()
+    paintHover()
+    renderVerdict()
+  }
+
+  // ---- companion transport (same-origin app endpoints only) ------------------
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+  }
+  /** Posts one event, retrying network errors with the same client_id so the server can dedupe. */
+  function postEvent(type, payload, scope) {
+    var body = { client_id: uuid(), type: type, payload: payload }
+    if (scope.nonce) body.nonce = scope.nonce
+    if (scope.step) body.step = scope.step
+    var text = JSON.stringify(body)
+    function attempt(n) {
+      return fetch('/_quirk/app/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Quirk-Token': boot.token },
+        body: text,
+      }).then(function (r) {
+        if (r.status === 409) return 'superseded'
+        return r.ok ? 'ok' : 'error'
+      }, function () {
+        if (n >= 3) return 'error'
+        return new Promise(function (resolve) { setTimeout(resolve, 200 * (n + 1)) }).then(function () { return attempt(n + 1) })
+      })
+    }
+    return attempt(0)
+  }
+
+  var rev = ''
+  var failures = 0
+  var inflight = false
+  var pollTimer = null
+  function pollDelay() {
+    return failures < 3 ? 1000 : Math.min(5000, 1000 * Math.pow(2, failures - 2))
+  }
+  function poll() {
+    if (inflight) return
+    inflight = true
+    fetch('/_quirk/app/snapshot?rev=' + encodeURIComponent(rev), { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 200) {
+          return r.json().then(function (snap) {
+            rev = String(snap.rev)
+            S.snap = snap
+            renderAll()
+          })
+        }
+        if (r.status !== 204) throw new Error('snapshot ' + r.status)
+        return null
+      })
+      .then(function () {
+        var recovered = failures > 0
+        failures = 0
+        if (S.paused || recovered) { S.paused = false; renderStatus() }
+      })
+      .catch(function () {
+        failures += 1
+        if (failures >= 3 && !S.paused) { S.paused = true; renderStatus() }
+      })
+      .then(function () {
+        inflight = false
+        clearTimeout(pollTimer)
+        pollTimer = setTimeout(poll, pollDelay())
+      })
+  }
+  function pollNow() {
+    if (!appMode) return
+    clearTimeout(pollTimer)
+    poll()
+  }
+
+  // ---- controls ------------------------------------------------------------
+  $('mode-interact').addEventListener('click', function () { S.mode = 'interact'; clearHover(); renderToolbar() })
+  $('mode-comment').addEventListener('click', function () { if (canReview()) { S.mode = 'comment'; renderToolbar() } })
+  $('vp-desktop').addEventListener('click', function () { S.viewport = 'desktop'; renderToolbar(); scheduleRefresh() })
+  $('vp-mobile').addEventListener('click', function () { S.viewport = 'mobile'; renderToolbar(); scheduleRefresh() })
+  $('show-changes').addEventListener('change', function (ev) {
+    S.showChanges = ev.target.checked
+    if (S.showChanges && !changed.size) setNotice('Nothing was recorded as changed in this version.', false)
+    renderOverlay()
+  })
+  $('version-picker').addEventListener('change', function (ev) {
+    var v = Number(ev.target.value)
+    if (v !== boot.version) goToVersion(v)
+  })
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && (S.note || S.openThread)) { S.note = null; S.openThread = null; renderNote(); renderOverlay(); renderRail() }
+  })
+  window.addEventListener('resize', scheduleRefresh)
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pollNow() })
+
+  frame.addEventListener('load', attach)
+  frame.srcdoc = Core.withBase(String(boot.mock_html || ''))
+  renderAll()
+  if (appMode) poll()
+})()
+</script>
+</body>
+</html>
