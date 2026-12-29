@@ -12,7 +12,7 @@ Start by understanding the current project context, then ask focused questions �
 A brainstorm is **companion-first**: it runs from kickoff to hand-off inside one browser tab (the visual companion's app mode). The terminal is where the user types the command, where they can still override, and where the skill falls back. See [Start the companion](#start-the-companion).
 
 <HARD-GATE>
-Do NOT invoke any implementation skill, write any code, scaffold any project, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity.
+Do NOT invoke any implementation skill, write production code, scaffold the working project, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity. Review-only view/story drafts may be authored in the consented isolated copy per the [Storybook protocol](references/storybook.md); they are not production implementation and stay isolated until spec sign-off. The existing offline mock remains review-only too.
 </HARD-GATE>
 
 ## Anti-Pattern: "This Is Too Simple To Need A Design"
@@ -31,7 +31,7 @@ You MUST create a task for each of these items and complete them in order:
 6. **Essential-coverage check** — diff what is established against the six Essential items (see [essential-coverage.md](references/essential-coverage.md)); ask any gaps before proposing approaches. Only past this gate may the user fast-track what remains.
 7. **Dispatch option-validation research** (when proposing approaches) — one research agent per candidate option, in parallel
 8. **Propose 2-3 approaches** — side by side on screen, with trade-offs, citing research findings, your recommendation
-9. **Run the UX review (UI work only)** — after the approach is picked and before any design section, build a clickable mock of it and have the user click through and pin comments until they pick Looks right or Skip review. Runs automatically for UI work; other work skips it. At detection, record a `ux-review` decision via `decide` so the rail gains the stage. See [ux-review.md](references/ux-review.md).
+9. **Run the UX review (UI work only)** — after the approach pick and before design sections, default to actual project stories in an isolated local copy when Storybook is available; offer offline sketch or Skip throughout. Ask before setup if needed. Follow the [Storybook operational reference](references/storybook.md) or the separate [offline mock loop](references/ux-review.md). At detection, record a `ux-review` decision via `decide` so the rail gains the stage. Other work skips it.
 10. **Present design** — one section per screen (short ones may share), get user approval on each before the next
 11. **Write logic spec** — follow **quirk:writing-specs**: ask once, on screen, whether to use markdown (the default) or interactive; use [logic-spec.md](../writing-specs/logic-spec.md) for markdown or [interactive-logic-spec.md](../writing-specs/interactive-logic-spec.md) for interactive.
 12. **User reviews written spec** — on screen, the rubric's review gate; for an interactive spec, the gate is the page's final (stage-2) sign-off; do not proceed until the user approves
@@ -50,7 +50,7 @@ digraph brainstorming {
     "Dispatch option-validation\nresearch (parallel)" [shape=box];
     "Propose 2-3 approaches" [shape=box];
     "UI work?" [shape=diamond];
-    "Run the UX review\n(clickable mock)" [shape=box];
+    "Run the UX review\n(project stories or offline mock)" [shape=box];
     "Present design sections" [shape=box];
     "User approves design?" [shape=diamond];
     "Write logic spec\n(quirk:writing-specs)" [shape=box];
@@ -66,10 +66,10 @@ digraph brainstorming {
     "Essential-coverage\ncheck" -> "Dispatch option-validation\nresearch (parallel)" [label="all six covered"];
     "Dispatch option-validation\nresearch (parallel)" -> "Propose 2-3 approaches";
     "Propose 2-3 approaches" -> "UI work?";
-    "UI work?" -> "Run the UX review\n(clickable mock)" [label="yes"];
+    "UI work?" -> "Run the UX review\n(project stories or offline mock)" [label="yes"];
     "UI work?" -> "Present design sections" [label="no, skip"];
-    "Run the UX review\n(clickable mock)" -> "Run the UX review\n(clickable mock)" [label="needs changes"];
-    "Run the UX review\n(clickable mock)" -> "Present design sections" [label="looks right or skip review"];
+    "Run the UX review\n(project stories or offline mock)" -> "Run the UX review\n(project stories or offline mock)" [label="needs changes"];
+    "Run the UX review\n(project stories or offline mock)" -> "Present design sections" [label="looks right or skip review"];
     "Present design sections" -> "User approves design?";
     "User approves design?" -> "Present design sections" [label="no, revise"];
     "User approves design?" -> "Write logic spec\n(quirk:writing-specs)" [label="yes"];
@@ -95,7 +95,7 @@ Inside a companion brainstorm:
 - **Question batches:** up to ~4 related questions per step, one submit. The recommended option is labeled and first, never preselected. Every choice has an Other box, text-only questions are fine, and a skip is logged as open and re-asked only if something depends on it. A question may carry its own mockup or diagram.
 - **Research waits.** On a `continue` event ("Continue without the rest"), stop the outstanding researchers, proceed with what returned, and mark their options "(research pending)" in the spec's Industry Insights.
 - **Approaches:** one `approaches` step with 2-3 cards side by side, one recommended, each citing its research.
-- **UX review (UI work only):** after the approach pick, write the screen inventory and mock, register it with `mock`, and send a `mock-review` step. The next design section waits for Looks right or Skip review. [ux-review.md](references/ux-review.md) has the loop.
+- **UX review (UI work only):** after the approach pick, route through [Storybook review](references/storybook.md) for trusted web projects (inspect, consent, isolate, capture, `storybook` registration and `storybook-review` step). Keep offline/Skip available; use [ux-review.md](references/ux-review.md) only for the neutral offline sketch path. The next design section waits for review completion or Skip; an offline verdict switches paths, not exact approval.
 - **Design:** one `design-section` step per section (short ones may share, up to 3), answered Looks right or Needs changes plus a comment. A revision sets `changed` to highlight the passages and say what changed. The next section follows only after Looks right.
 - **Spec:** ask the format as a question on screen. Markdown goes in a `spec-review` step, where Sign off is the review gate's approval and per-section comments get a `reply`. Interactive registers the page with `review`, sends a `spec-review` interactive step, and reads exports from `review-export` events.
 - **Edits.** A rail Change or a chat request arrives as an `edit-request`. Send an `edit-card` listing what it invalidates and apply it only on an `edit-decision` confirm, then update `decide`. Never change a decision from chat without that card.
@@ -171,7 +171,7 @@ Classify the work from the task description before clarifying questions:
 | Data | "import", "export", "ETL", "pipeline", "transform", "process" |
 | Integration | "integrate", "sync", "connect", "webhook", "third-party" |
 
-Work also counts as **UI** for the [UX review](references/ux-review.md) when it adds or changes a screen a person uses (web, app or desktop pages, components, dialogs, flows) or a generated page (HTML reports, dashboards, companion or artifact pages). Terminal UIs and CLI output don't count. The review runs automatically, with one chat line saying a clickable mock comes after the approach pick and can be skipped from the review screen; no opt-in question is asked. A brainstorm with no UI sees no change.
+Work also counts as **UI** for the [UX review](references/ux-review.md) when it adds or changes a screen a person uses (web, app or desktop pages, components, dialogs, flows) or a generated page (HTML reports, dashboards, companion or artifact pages). Terminal UIs and CLI output don't count. The review runs automatically, with one chat line saying a project-story or offline-sketch review comes after the approach pick and can be skipped; no opt-in question for the review itself is asked. [Storybook setup](references/storybook.md#1-inspect-choose-and-ask-before-setup) still requires consent. A brainstorm with no UI sees no change.
 
 ### Expected Gray-Area Catalog
 
@@ -293,7 +293,7 @@ Watch for "also add", "we should also", "what about adding", "could we also", "i
 
 **Running the UX review (UI work only):**
 
-- Right after the approach pick, build a clickable mock of it and loop on the user's pins until they pick Looks right or Skip review; the rounds have no cap. Follow [ux-review.md](references/ux-review.md).
+- Right after the approach pick, use [Storybook review](references/storybook.md) by default when locally available, with the actual shell and named sample states in an isolated copy. Ask before missing setup, and keep offline or Skip available. The separate [offline loop](references/ux-review.md) retains its neutral mock rules. Reply to every pin and retry with fresh immutable revisions; the rounds have no cap.
 - Design sections then cite screens by name instead of re-describing layouts. Pins carried as open questions are listed in the first design section that touches them.
 
 **Presenting the design:**
@@ -330,6 +330,7 @@ Do not proceed past the rubric's user review gate until the user approves.
 **Implementation:**
 
 - Send a `hand-off` step so the user picks the execution skill, then invoke it — quirk:subagent-driven-development (recommended) or quirk:executing-plans. For SDD, send `done` ("Starting SDD in this tab"), skip `stop` and pass the session path; for executing-plans, `done` then `stop`. It authors a tech spec when warranted, then plans in context, then executes.
+- Carry approved Storybook receipts, frozen images and safe runnable sources through either spec format and either execution skill using [durable acceptance and app comparison](references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code). Both execution paths must compare the actual built app route before completion and after relevant fixes; unverified blocks completion.
 - Do NOT invoke any other implementation skill, and do NOT write a separate plan document first.
 
 ## Key Principles
@@ -345,7 +346,7 @@ Do not proceed past the rubric's user review gate until the user approves.
 
 ## Terminal flow
 
-The shape used by `--terminal` and the fallback. Everything above applies, except that questions go through `orca ask` when it is available (see the `orca-ask` skill) and otherwise `AskUserQuestion`, up to 4 per call, one area at a time. There is no companion, so approaches, design sections and the spec review are conversational and the execution pick is a question. The labels are the same ones used on screen. For UI work the UX review runs as well: register the mock with `mock`, run `mock-export` into the session folder, print the `mock.html` path, and ask the verdict (Looks right, Needs changes with free text, Skip review); see [ux-review.md](references/ux-review.md#terminal-flow).
+The shape used by `--terminal` and the fallback. Everything above applies, except that questions go through `orca ask` when it is available (see the `orca-ask` skill) and otherwise `AskUserQuestion`, up to 4 per call, one area at a time. There is no companion, so approaches, design sections and the spec review are conversational and the execution pick is a question. The labels are the same ones used on screen. For UI work the UX review runs as well. Without a reachable companion use the [offline terminal loop](references/ux-review.md#terminal-flow): register with `mock`, run `mock-export`, print `mock.html`, and ask Looks right, Needs changes or Skip review. This grants no exact Storybook approval. If the user requests a separate reachable local companion, use the same [Storybook protocol](references/storybook.md), including setup consent and frozen approval; never turn an unavailable UI into a pass.
 
 The adhd offer, its own call (skipped on truly trivial work):
 
