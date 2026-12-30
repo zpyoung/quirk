@@ -62,6 +62,7 @@ export function ChangeForm({ decision, actions, onDone }: { decision: Decision; 
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (busy) return
     if (!to.trim()) {
       setError('Enter the new value.')
       return
@@ -81,21 +82,18 @@ export function ChangeForm({ decision, actions, onDone }: { decision: Decision; 
     <form className="change-form" onSubmit={submit} noValidate>
       <div className="field">
         <label htmlFor={`${id}-value`}>New value</label>
-        <input id={`${id}-value`} type="text" value={to} onChange={(e) => setTo(e.target.value)} />
+        <input id={`${id}-value`} type="text" value={to} readOnly={busy} onChange={(e) => setTo(e.target.value)} />
       </div>
       <div className="field">
         <label htmlFor={`${id}-note`}>Note (optional)</label>
-        <textarea id={`${id}-note`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        <textarea id={`${id}-note`} rows={2} value={note} readOnly={busy} onChange={(e) => setNote(e.target.value)} />
       </div>
       <p className="form-error" role="alert" hidden={!error}>
         {error}
       </p>
       <div className="actions">
         <Button type="submit" variant="primary" size="sm" label="Request change" isDisabled={busy} />
-        <Button type="button" variant="secondary" size="sm" label="Cancel" onClick={() => {
-          active.current = false
-          onDone(false)
-        }} />
+        <Button type="button" variant="secondary" size="sm" label="Cancel" isDisabled={busy} onClick={() => onDone(false)} />
       </div>
     </form>
   )

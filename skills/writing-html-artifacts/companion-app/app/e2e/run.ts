@@ -360,6 +360,8 @@ async function editWhileSending(env: Env) {
     const pending = await delayPost(page, 'edit-request', 'Send a reminder')
     await map.getByRole('button', { name: 'Request change' }).click()
     await pending.started
+    assert(await map.getByRole('button', { name: 'Cancel' }).isDisabled(), 'cannot cancel an already sent edit')
+    assert(!(await map.getByLabel('New value').isEditable()), 'a pending edit cannot be silently changed')
     await edit('Text', 'Only on request')
     same(await pending.release(), 204, 'first edit delivered')
     same((await nextEvents()).map((e) => e.type), ['edit-request'], 'only the first edit sent')
