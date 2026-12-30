@@ -21,7 +21,6 @@ SPLIT_PATH = SKILL_DIR / "references" / "split.md"
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 PLUGIN_PATH = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/(skills/[A-Za-z0-9_./-]+)")
-MERGE_COMMANDS = ("gh pr merge", "gh stack merge", "glab mr merge")
 OLD_NAME = "split" + "-branch"
 
 
@@ -111,22 +110,6 @@ def test_evidence_strings_are_corrected() -> None:
         assert stale not in text, stale
     for current in ("Kudrjavets", "LinearB 2026"):
         assert current in text, current
-
-
-def test_merge_commands_appear_only_on_never_lines() -> None:
-    for doc in _markdown_files():
-        for number, line in enumerate(doc.read_text().splitlines(), start=1):
-            if any(cmd in line for cmd in MERGE_COMMANDS):
-                assert "never" in line.lower(), f"{doc.name}:{number} runs a merge command: {line}"
-
-
-def test_land_states_the_never_merge_rule() -> None:
-    lines = [
-        line
-        for line in LAND_PATH.read_text().splitlines()
-        if "never" in line.lower() and any(cmd in line for cmd in MERGE_COMMANDS)
-    ]
-    assert lines
 
 
 def test_land_covers_a_merged_anchor_with_several_children() -> None:

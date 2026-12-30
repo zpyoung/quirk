@@ -44,21 +44,21 @@ Check the rows in order and take the first that matches.
 | `in_stack` is true, `mode` is `native` or `classic` | Ask with AskUserQuestion: Manage, Land, or Split this layer further. For a layer with others above it, [split](references/split.md#split-this-layer-further-restack-the-layers-above-it) restacks them afterward. Nothing changes until the user picks |
 | `mode` is `local` | Offer Manage or Split. Don't offer Land, because nothing is pushed and nothing can merge |
 
-If the user already named the job ("address this review comment", "PR 1 merged, what now", "split this up"), still show the stack map, then go straight to that phase.
+If the user already named the job ("address this review comment", "merge the stack one PR at a time", "PR 1 merged, what now", "split this up"), show the map and go straight to that phase. A merge request goes to Land even when only the final PR remains.
 
 A native stack needs the `gh stack` extension for Manage and Land. If `mode` is `native` and `gh_stack_installed` is false, stop before any git write, even when the user named the phase. Ask them to run `gh extension install github/gh-stack`, then rerun Step 0. Don't fall back to the classic flow on a native stack.
 
 - [Split](references/split.md): cut one large branch. It recommends a sequence, a hybrid, or a stack. Includes the off-ramps for deep stacks and small diffs, the CI-filter preflight, and native registration.
 - [Sequence](references/sequence.md): independent MRs that each target trunk. The default Split shape. Covers the plan, flag gates, the sequence header, and managing and landing a sequence.
 - [Manage](references/manage.md): apply feedback to a lower layer, restack onto moved trunk, and handle layers checked out in other worktrees.
-- [Land](references/land.md): check the bottom PR before the user merges it, then rebuild the rest of the stack after.
+- [Land](references/land.md): check readiness, merge when asked, then sync after the forge confirms the merge.
 
 ## Rules every phase obeys
 
-- **No git write before approval.** Show the plan for an operation and get the user's approval before running it.
+- **Stay within the approved scope.** A direct request approves the operation it describes. Show the plan and ask before additional writes.
 - **Back up before rewriting history.** Every rewrite makes a `backup/<branch>_<timestamp>` branch first. Backups stay local and are never pushed.
 - **Force-push safely.** Use `--force-with-lease --force-if-includes`, never a bare `--force`.
-- **The user merges.** The skill never runs `gh pr merge`, `gh stack merge`, or `glab mr merge`. It checks before the merge and syncs after.
+- **Merge only on request.** Follow [merge authorization](references/land.md#merge-authorization) for stacks and sequences. Asking for status, a rebase, or a push does not authorize a merge.
 - **Draft until it's the bottom.** Applies to stacks only: non-bottom PRs stay in draft, and only the current bottom is marked ready. Sequence MRs open ready for review.
 
 ## Modes
