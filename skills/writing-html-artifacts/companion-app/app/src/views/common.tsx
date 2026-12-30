@@ -43,10 +43,11 @@ export function StepFrame({ step, changed, children }: { step: Step; changed: Se
  * so a new snapshot that merely rebuilds the same form does not loop. A save that fails stays pending and is
  * retried with a growing wait, and at once when the snapshot feed recovers.
  */
-export function useDraftSync(stepId: string, value: Draft, actions: Actions): void {
-  const gate = useRef(createDraftGate())
+export function useDraftSync(stepId: string, value: Draft, actions: Actions): 'saved' | 'unsaved' | 'offline' | 'too-large' {
+  const [gate] = useState(createDraftGate)
   const failures = useRef(0)
   const [attempt, setAttempt] = useState(0)
+  const pending = gate.wants(stepId, value)
 
   useEffect(
     () =>
@@ -58,20 +59,22 @@ export function useDraftSync(stepId: string, value: Draft, actions: Actions): vo
   )
 
   useEffect(() => {
-    if (!gate.current.wants(stepId, value)) {
+    if (!pending) {
       failures.current = 0
       return undefined
     }
     const wait = failures.current === 0 ? 500 : retryDelay(failures.current)
     const timer = setTimeout(() => {
-      void gate.current.save(stepId, value, (id, draft) => actions.saveDraft(id, draft as Record<string, unknown>)).then((result) => {
+      void gate.save(stepId, value, (id, draft) => actions.saveDraft(id, draft as Record<string, unknown>)).then((result) => {
         failures.current = result === 'error' ? failures.current + 1 : 0
         // re-evaluate against what the server now holds: an edit made while this save was in flight may differ from it
         setAttempt((n) => n + 1)
       })
     }, wait)
     return () => clearTimeout(timer)
-  }, [stepId, value, actions, attempt])
+  }, [stepId, value, actions, attempt, gate, pending])
+  if (gate.rejected(stepId, value)) return 'too-large'
+  return pending ? (failures.current ? 'offline' : 'unsaved') : 'saved'
 }
 
 export function CommentField({ value, onChange, label = 'Comment (optional)' }: { value: string; onChange(next: string): void; label?: string }) {

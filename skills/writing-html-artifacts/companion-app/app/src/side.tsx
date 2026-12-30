@@ -101,26 +101,9 @@ export function SidePanel({ chat, layout, setWidth, toggle, children }: SidePane
     setWidth(moves[event.key])
   }
 
-  if (layout.collapsed) {
-    return (
-      <aside className="side" aria-label="Session" data-collapsed="true">
-        <button type="button" className="side-toggle side-expand" aria-expanded="false" onClick={toggle}>
-          <span aria-hidden="true">&#x2039;</span>
-          <span className="side-expand-label">Chat and decisions</span>
-          {unread ? (
-            <span className="side-unread" aria-label={`${unread} new message${unread === 1 ? '' : 's'}`}>
-              {unread}
-            </span>
-          ) : null}
-        </button>
-        <div hidden>{children}</div>
-      </aside>
-    )
-  }
-
   return (
-    <aside className="side" aria-label="Session">
-      <div
+    <aside id="session-panel" tabIndex={-1} className="side" aria-label="Session" data-collapsed={layout.collapsed || undefined}>
+      {layout.collapsed ? null : <div
         className="side-resize"
         role="separator"
         aria-orientation="vertical"
@@ -135,13 +118,31 @@ export function SidePanel({ chat, layout, setWidth, toggle, children }: SidePane
         onPointerCancel={endDrag}
         onKeyDown={onKeyDown}
         onDoubleClick={() => setWidth(SIDE_DEFAULT)}
-      />
-      <div className="side-head">
-        <button type="button" className="link-button side-toggle" aria-expanded="true" onClick={toggle}>
-          Hide panel <span aria-hidden="true">&#x203A;</span>
+      />}
+      <div className={layout.collapsed ? undefined : 'side-head'}>
+        <button type="button" className={layout.collapsed ? 'side-toggle side-expand' : 'link-button side-toggle'}
+          aria-expanded={!layout.collapsed} aria-controls="session-panels" onClick={toggle}>
+          {layout.collapsed ? (
+            <>
+              <span aria-hidden="true">&#x2039;</span>
+              <span className="side-expand-label">Chat and decisions</span>
+              {unread ? (
+                <span className="side-unread" aria-label={`${unread} new message${unread === 1 ? '' : 's'}`}>{unread}</span>
+              ) : null}
+            </>
+          ) : <>Hide panel <span aria-hidden="true">&#x203A;</span></>}
         </button>
       </div>
-      {children}
+      <a className="round-mobile-link" href="#main" onClick={(event) => {
+        const progress = document.getElementById('round-progress')
+        const anchor = progress?.dataset.currentQuestion
+        const target = (anchor && document.getElementById(`round-question-${anchor}`)) || progress
+        if (!target) return
+        event.preventDefault()
+        target.scrollIntoView()
+        target.focus({ preventScroll: true })
+      }}>Back to current step</a>
+      <div id="session-panels" hidden={layout.collapsed}>{children}</div>
     </aside>
   )
 }

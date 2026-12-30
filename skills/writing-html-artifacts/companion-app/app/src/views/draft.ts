@@ -24,6 +24,7 @@ export interface DraftGate {
    * and is never saved; after that only content that differs from the last one the server settled is.
    */
   wants(stepId: string, value: Draft): boolean
+  rejected(stepId: string, value: Draft): boolean
   /**
    * Saves `value` through `post` and records it as settled only when the server took it (`ok`) or the step
    * had already moved on (`superseded`, which retrying cannot fix). An `error` leaves the draft pending, so
@@ -47,6 +48,7 @@ interface Pending {
 export function createDraftGate(): DraftGate {
   let stepId: string | null = null
   let last: string | null = null
+  let oversized: string | null = null
   const inFlight = new Map<string, { pending: Pending | null }>()
 
   async function drain(id: string, flight: { pending: Pending | null }, first: { value: Draft; post: DraftPost }): Promise<PostResult> {
@@ -57,14 +59,21 @@ export function createDraftGate(): DraftGate {
       for (;;) {
         result = await current.post(id, current.value)
         // a save for a step the form left is moot
-        if (result !== 'error' && id === stepId) last = draftKey(current.value)
+        if (id === stepId) {
+          if (result === 'too-large') oversized = draftKey(current.value)
+          if (result === 'ok' || result === 'superseded') {
+            last = draftKey(current.value)
+            oversized = null
+          }
+        }
         const next = flight.pending
         flight.pending = null
         if (!next) break
         waiters.push(...next.waiters)
         if (result === 'superseded' || id !== stepId) break
-        if (draftKey(next.value) === last) {
-          result = 'ok'
+        const key = draftKey(next.value)
+        if (key === last || key === oversized) {
+          result = key === last ? 'ok' : 'too-large'
           break
         }
         current = next
@@ -83,9 +92,14 @@ export function createDraftGate(): DraftGate {
       if (id !== stepId) {
         stepId = id
         last = draftKey(value)
+        oversized = null
         return false
       }
-      return draftKey(value) !== last
+      const key = draftKey(value)
+      return key !== last && key !== oversized
+    },
+    rejected(id, value) {
+      return id === stepId && oversized !== null && oversized === draftKey(value)
     },
     save(id, value, post) {
       const flight = inFlight.get(id)

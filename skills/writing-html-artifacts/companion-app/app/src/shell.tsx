@@ -31,6 +31,11 @@ function StepRoot({ children }: { children: ReactNode }) {
 /** The four-region layout: rail, main step area, and a collapsible, resizable right sidebar that holds the Chat and Decisions panels. */
 export function ShellView({ snapshot, token, actions, paused, submittedStepId, openStage, onOpenStage, headerExtras }: ShellViewProps) {
   const side = useSideLayout()
+  const questionIds = new Set(
+    !openStage && snapshot.step?.kind === 'questions' && snapshot.step_state === 'open' && snapshot.step.id !== submittedStepId
+      ? snapshot.step.questions.map((question) => question.id)
+      : [],
+  )
   const gridStyle = { '--side-w': side.layout.collapsed ? 'auto' : `${side.layout.width}px` } as CSSProperties
   return (
     <CommentsProvider threads={snapshot.threads} stepId={snapshot.step?.id ?? null} actions={actions}>
@@ -54,7 +59,7 @@ export function ShellView({ snapshot, token, actions, paused, submittedStepId, o
           </main>
           <SidePanel chat={snapshot.chat} layout={side.layout} setWidth={side.setWidth} toggle={side.toggle}>
             <ChatPanel chat={snapshot.chat} actions={actions} />
-            <DecisionsPanel decisions={snapshot.decisions} />
+            <DecisionsPanel decisions={snapshot.decisions} actions={actions} questionIds={questionIds} />
           </SidePanel>
         </div>
       </div>

@@ -101,13 +101,18 @@ check(threadsByBlock(threads).get('approach:b')?.length === 2, 'threadsByBlock m
 // the shell shows the chat panel above the Decisions panel
 {
   const snap: Snapshot = {
-    rev: 1, mode: 'app', step: null, step_state: 'open', status: null, stages: [{ id: 'context', state: 'current' }],
+    rev: 1, mode: 'app', step_state: 'open', status: null, stages: [{ id: 'questions', state: 'current' }],
+    step: { id: 'round', nonce: 'n', v: 1, stage: 'questions', kind: 'questions', title: 'Round',
+      questions: [{ id: 'anchor', type: 'text', prompt: 'Describe the result' }] },
+    draft: { answers: { anchor: { text: 'Still drafting' } }, anchor: 'anchor' },
     decisions: [], chat: [entry(1, 'user', 'hi')], threads: [], review_registered: false,
   }
   const html = renderToStaticMarkup(createElement(ShellView, { snapshot: snap, token: 't', actions, paused: false, submittedStepId: null, openStage: null, onOpenStage: () => {} }))
   const chat = html.indexOf('role="log"')
   const decisions = html.indexOf('class="panel decisions"')
   check(chat !== -1 && decisions !== -1 && chat < decisions, 'the chat panel is not above the Decisions panel')
+  check(/<textarea[^>]*>Still drafting<\/textarea>/.test(html) && chat !== -1, 'an incoming chat message replaced the round draft')
+  check(/href="#session-panel"[^>]*>Chat and decisions<\/a>/.test(html) && /id="session-panel".*aria-label="Session"/.test(html), 'the round does not link to the chat landmark')
 }
 
 if (failures.length) {
