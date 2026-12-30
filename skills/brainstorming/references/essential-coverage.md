@@ -24,8 +24,8 @@ an experiment.
 | **Scope boundary** | What is deliberately excluded? | Scope & non-goals |
 | **Primary behavior** | What is the main path through it? | Behavior & scenarios |
 
-Everything else is **Default-able**: it has a defensible recommended default that may be taken and
-logged rather than asked.
+Other in-scope behavior still needs resolution. Some questions have a defensible default that can
+be accepted through the user-initiated fast-track. An unknown is not a defaultable question.
 
 **Judge coverage by substance, not by whether a question was asked.** An item is covered when the
 answer is established well enough to write its section without inventing anything — whether it came
@@ -38,9 +38,10 @@ After clarifying questions, before proposing approaches:
 
 1. Walk the six. For each, ask: *could I write its section right now without inventing anything?*
 2. For every item where the answer is no, that gap becomes a question.
-3. Ask the gaps, batched, under the normal per-question rules.
-4. When all six are covered, proceed. Say nothing if the gate passes clean — a silent pass is the
-   normal case, and announcing it every run is noise.
+3. Ask the ready gaps alongside other ready questions, not as a separate questionnaire.
+4. When the six are covered, also check for unresolved in-scope behavior and unexplored unknowns.
+   Inactive branches do not count. Skips are unresolved; name the blocker and resolve it or pause.
+5. Present a recap and wait for explicit confirmation before proposing approaches.
 
 Every gate question is observable-level because the six are defined that way: each is about what the
 thing does and for whom, never how it is built. Hard constraints means the consumer-visible kind. An
@@ -60,11 +61,13 @@ asking them so the instruction can be honored.
 
 **What happens when it fires.**
 
-1. Every remaining Default-able item resolves to its recommended default.
-2. Each resolved item is recorded in Decisions Locked as `<decision> — assumed — fast-tracked`.
-   In a companion session, send each one through `decide` with `status: "assumed"`, which the
-   Decisions panel shows as "assumed, fast-tracked".
-3. Design proceeds immediately.
+1. State each proposed default and its consequences; get the user's acceptance unless their steer
+   already explicitly accepts that stated list. Do not waive an unknown or contradict settled
+   answers. Recompute branches as defaults settle; newly relevant defaults need acceptance too.
+2. Record each accepted item as `<decision> — assumed — fast-tracked` in Decisions Locked and
+   persist it through `decide` with `status: "assumed"` and no hold.
+3. Resolve anything that could not safely be defaulted, then get confirmation of the recap.
+   Neither design approval nor final written spec approval is waived.
 
 The tag is what makes this safe. An assumed decision that reads identically to an approved one is
 exactly what Decisions Locked exists to prevent.
@@ -75,10 +78,8 @@ literal string. In a companion session the steer arrives as a chat message. The 
 the remaining questions, never the design presentation or its approval — the hard gate against
 implementation still holds.
 
-**What it is never.** Never an option inside an `AskUserQuestion` call. That would consume one of
-only four slots, and it would put a delegation option in front of the user on every call — which
-the Checkpoint Rules forbid. It is likewise never an option on a companion question, for the same
-reason.
+**What it is never.** Never an option inside an `AskUserQuestion` call or a companion question.
+It is an unsolicited user steer, not an offered delegation.
 
 ## The line this does not cross
 

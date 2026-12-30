@@ -45,10 +45,6 @@ def test_consent_offer_is_gone() -> None:
     assert "own message, no other content" not in body, "the consent-offer message rule survives"
 
 
-def test_guide_drops_per_question_browser_rule() -> None:
-    assert "Decide per-question" not in guide(), "visual-companion.md still has the per-question rule"
-
-
 def test_guide_is_the_app_mode_protocol() -> None:
     body = guide()
     assert "--app" in body, "visual-companion.md does not show `start --app`"

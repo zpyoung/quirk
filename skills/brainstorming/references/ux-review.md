@@ -129,17 +129,20 @@ Skip review is always allowed and moves the brainstorm straight to the design se
 
 ## After sign-off
 
+A visual verdict does not settle a new behavior question or approve publication. For either Storybook or an offline sketch, return material gaps to the [discovery round](frontier.md) before design sign-off. Record new questions with their dependencies; after resolution, refresh only affected states and request their visual review again. Skip review skips the visual artifact, not the behavior decisions it uncovered.
+
 The signed-off mock feeds the design sections and the spec.
 
-- Design sections cite screens by name ("Saved exports, empty") instead of re-describing layouts. Pins carried as open questions are listed in the first design section that touches them.
-- When the logic spec is written, export the final version next to it:
+- Design sections cite screens by name ("Saved exports, empty") instead of re-describing layouts. Resolve in-scope behavior raised by pins before design approval.
+- Export approved evidence next to the staged spec, where `SPEC` is `$SESSION/spec/<final-slug>`. For Storybook, set `SPEC` to that same staging directory when following the [Storybook export protocol](storybook.md#4-register-review-and-export-approval); keep the revision receipt, report, frozen images and archived sources intact. Do not import sources or publish evidence at visual approval.
+- For the offline sketch, export the final version into the same staging tree:
 
   ```bash
-  python3 "$COMPANION" mock-export "$SESSION" --version 3 --out docs/quirk/specs/<date-slug>/mock
+  python3 "$COMPANION" mock-export "$SESSION" --version 3 --out "$SPEC/mock"
   ```
 
   It writes `mock.html` (the harness in offline mode, opens from disk), `screens.md` (the inventory with components and gaps) and `review.json` (every pin, its replies and its outcome).
-- The spec's Screens section and per-screen acceptance items are required by the [logic-spec rubric](../../writing-specs/logic-spec.md). Gaps become open questions.
+- The spec's Screens section and per-screen acceptance items are required by the [logic-spec rubric](../../writing-specs/logic-spec.md). Keep paths relative to the spec; publish only approved evidence after final spec sign-off.
 - The offline mock is the sketch target. Execution rebuilds it in the project's stack and never lifts mock code. It grants no exact image approval; the [Storybook acceptance protocol](storybook.md#6-verify-the-built-app-in-both-execution-paths) applies only when a real project revision was approved.
 
 ## Terminal flow
