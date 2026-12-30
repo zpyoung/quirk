@@ -3,10 +3,12 @@ import json
 import os
 from pathlib import Path
 import pty
+import runpy
 import select
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -59,7 +61,8 @@ else:
                                     assignees=[], updated_at='initial', comments=0, locked=False,
                                     html_url=f'https://github.com/example/designs/issues/{n}')
     elif len(p) == 2:
-        issue.update(data)
+        state_changes = data.get('state', issue['state']) != issue['state']
+        issue.update({k: v for k, v in data.items() if state_changes or k != 'state_reason'})
         out = issue
     elif p[2] == 'sub_issues':
         assert data.get('replace_parent') is False
@@ -228,6 +231,146 @@ def test_approved_sync_resume_and_invalidation(box, tmp_path):
     export.write_text(json.dumps(example))
     sync()
     assert run("resume", "--map", promoted["map_url"], where=fresh)["index"]["state"] == "closed"
+
+
+def sync_map(box):
+    run, answer, *_ = box
+    preview = run("preview", "--repo", REPO)
+    answer(preview)
+    return preview, run("apply", "--approved", preview["preview_id"])
+
+
+@pytest.mark.parametrize("first, second", [("not_planned", "completed"), ("completed", "not_planned")])
+def test_closed_reason_switch_previews_reopen_with_new_body_then_close(box, first, second):
+    _, _, remote, export, example = box
+    thread = example["threads"][0]
+
+    def set_reason(reason):
+        for key in ("resolution", "rationale", "exclusion"):
+            thread.pop(key, None)
+        if reason == "completed":
+            thread.update(resolution="Keep access", rationale="Already paid")
+        else:
+            thread.update(exclusion="No active subscriptions")
+        export.write_text(json.dumps(example))
+
+    set_reason(first)
+    sync_map(box)
+    before = len(json.loads(remote.read_text())["writes"])
+    set_reason(second)
+    preview, _ = sync_map(box)
+    patches = [op["data"] for op in preview["operations"] if op["target"] == "access"]
+    assert [data["state"] for data in patches] == ["open", "closed"]
+    assert ("## Resolution" if second == "completed" else "## Exclusion") in patches[0]["body"]
+    assert patches[1] == {"state": "closed", "state_reason": second}
+    saved = json.loads(remote.read_text())
+    assert saved["issues"]["2"]["state_reason"] == second
+    assert [data for method, endpoint, data in saved["writes"][before:]
+            if method == "PATCH" and endpoint.endswith("/issues/2")] == patches
+
+
+def test_index_previews_new_resolution_links_and_retains_omitted_link(box):
+    run, _, remote, export, example = box
+    example["threads"][0].update(title="Access [after] cancellation",
+                                 resolution="Keep access", rationale="Already paid")
+    literal_note = "[Literal note](wayfinder-new:access#resolution)"
+    example["notes"] += [literal_note]
+    export.write_text(json.dumps(example))
+    preview, result = sync_map(box)
+    index_ops = [op for op in preview["operations"] if op["target"] == "map"]
+    assert any(op.get("bind_issue_urls") == ["access"] and "Access" in op["data"]["body"]
+               and "wayfinder-new:access" in op["data"]["body"] for op in index_ops)
+    url = result["issues"]["access"]["url"]
+    link = rf"[Access \[after\] cancellation]({url}#resolution)"
+    body = json.loads(remote.read_text())["issues"]["1"]["body"]
+    assert link in body and literal_note in body
+    example["threads"] = []
+    example["notes"] = ["Updated scope"]
+    export.write_text(json.dumps(example))
+    sync_map(box)
+    assert link in run("resume")["index"]["body"]
+
+
+def test_map_cannot_complete_with_an_omitted_unattached_open_thread(box):
+    run, _, remote, export, example = box
+    sync_map(box)
+    saved = json.loads(remote.read_text())
+    saved["children"]["1"].remove(saved["issues"]["2"]["id"])
+    remote.write_text(json.dumps(saved))
+    example["threads"] = [dict(example["threads"][1], blocked_by=[], exclusion="No longer offered")]
+    example["complete"] = True
+    export.write_text(json.dumps(example))
+    assert "open" in run("preview", "--repo", REPO, ok=False)
+    assert json.loads(remote.read_text())["writes"] == saved["writes"]
+
+
+def test_resume_marks_other_assignees_not_ready_and_checks_local_issue_ids(box):
+    run, _, remote, _, _ = box
+    _, result = sync_map(box)
+    saved = json.loads(remote.read_text())
+    saved["issues"]["2"]["assignees"] = [{"login": "another-user"}]
+    remote.write_text(json.dumps(saved))
+    assert {t["id"]: t["ready"] for t in run("resume")["threads"]}["access"] is False
+    saved["issues"]["2"]["assignees"] = [{"login": "moderator"}]
+    remote.write_text(json.dumps(saved))
+    assert {t["id"]: t["ready"] for t in run("resume")["threads"]}["access"] is True
+    saved["issues"]["1"]["id"] += 100
+    remote.write_text(json.dumps(saved))
+    assert run("resume", "--map", result["map_url"])["map_id"] == "cancellation"
+    assert "recorded issue" in run("resume", ok=False)
+
+
+@pytest.mark.parametrize("change", ["visibility", "concurrent body", "reject close"])
+def test_mutation_rechecks_changes_and_leaves_reopened_body_on_interruption(box, monkeypatch, change):
+    run, answer, remote, export, example = box
+    thread = example["threads"][0]
+    thread["exclusion"] = "No active subscriptions"
+    export.write_text(json.dumps(example))
+    sync_map(box)
+    del thread["exclusion"]
+    thread.update(resolution="Keep access", rationale="Already paid")
+    export.write_text(json.dumps(example))
+    preview = run("preview", "--repo", REPO)
+    answer(preview)
+    session = export.parent
+    ns = runpy.run_path(str(CLI))["apply_command"].__globals__
+    original_api = ns["api"]
+    monkeypatch.setenv("PATH", f"{remote.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_GITHUB", str(remote))
+    reads = 0
+
+    def api(path, method="GET", **kwargs):
+        nonlocal reads
+        if change == "reject close" and method == "PATCH" and kwargs["data"]["state"] == "closed":
+            raise ns["GitHubError"](method, path, "simulated close interruption")
+        result = original_api(path, method, **kwargs)
+        if method == "GET" and path.startswith(f"repos/{REPO}/issues/2/dependencies/blocked_by"):
+            reads += 1
+            if reads == 2:  # After snapshot, during the last relationship check before PATCH.
+                saved = json.loads(remote.read_text())
+                if change == "visibility":
+                    saved["visibility"] = "public"
+                elif change == "concurrent body":
+                    saved["issues"]["2"]["body"] += "\n\nA collaborator changed this"
+                remote.write_text(json.dumps(saved))
+        return result
+
+    before = json.loads(remote.read_text())
+    monkeypatch.setitem(ns, "api", api)
+    message = {"visibility": "visibility changed", "concurrent body": "changed after approval",
+               "reject close": "close interruption"}[change]
+    with pytest.raises(ns["WayfinderError"], match=message):
+        ns["apply_command"](SimpleNamespace(session=session, approved=preview["preview_id"], terminal=False),
+                            session / "wayfinder/preview.json")
+    after = json.loads(remote.read_text())
+    if change == "reject close":
+        assert after["issues"]["2"]["state"] == "open"
+        assert "## Resolution" in after["issues"]["2"]["body"]
+        assert len(after["writes"]) == len(before["writes"]) + 1
+    else:
+        assert after["writes"] == before["writes"]
+        if change == "concurrent body":
+            assert after["issues"]["2"]["body"].endswith("A collaborator changed this")
 
 
 def test_claimed_issue_and_unsupported_native_write_pause(box):

@@ -24,6 +24,8 @@ SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 PREVIEW_ID = re.compile(r"[a-f0-9]{16}")
 MARKER = re.compile(r"<!-- quirk-wayfinder:1:([a-z0-9-]+):([a-z0-9-]+) -->")
 INDEX = "map"
+RESOLUTIONS = "\n\n## Completed decisions\n\n"
+NEW_LINK = re.compile(r"\]\(wayfinder-new:([a-z0-9-]+)#resolution\)$", re.MULTILINE)
 THREAD_TYPES = {"discussion", "research", "prototype", "prerequisite"}
 EVENT_LOG = Path("state/app-events")
 MAX_EXPORT = 256 * 1024
@@ -298,34 +300,74 @@ def target(found, tid):
     return found[tid]["url"] if tid in found else f"new issue ({tid})"
 
 
+def resolution_links(doc, found):
+    selected = {t["id"] for t in doc["threads"]}
+    links = [(t["title"], found[t["id"]]["url"] if t["id"] in found else f"wayfinder-new:{t['id']}")
+             for t in doc["threads"] if "resolution" in t]
+    old_section = found.get(INDEX, {}).get("body", "").rpartition(RESOLUTIONS)[2].splitlines()
+    if old_section and all(line.startswith("- [") and line.endswith("#resolution)") for line in old_section):
+        # Omission is not a request to remove a previously indexed decision. Only keep
+        # links to verified Wayfinder issues, never copy arbitrary remote Markdown.
+        for tid, entry in sorted(found.items()):
+            if tid != INDEX and tid not in selected and entry["state"] == "closed" and entry["state_reason"] == "completed":
+                if any(line.endswith(f"]({entry['url']}#resolution)") for line in old_section):
+                    links.append((entry["title"], entry["url"]))
+    return "\n".join(f"- [{link_label(title)}]({url}#resolution)" for title, url in links)
+
+
+def link_label(title):
+    # Escape link labels, including Markdown, images and literal mention syntax.
+    return re.sub(r"[!\"#$%&'()*+,\-./:;<=>?\[\\\]^_`{|}~]", r"\\\g<0>", title).replace("@", "&#64;")
+
+
 def plan(doc, desired_issues, found, children, blockers):
-    ops = []
-    status_ops = []
+    creates, early, ops, status_ops, index_ops = [], [], [], [], []
+    links = resolution_links(doc, found)
+    new_links = NEW_LINK.findall(links)
     for tid, wanted in desired_issues.items():
         current = found.get(tid)
-        data = {k: wanted[k] for k in ("title", "body") if current is None or wanted[k] != current[k]}
         link = target(found, tid)
+
+        def patch(destination, data, before):
+            if data:
+                operation = dict(action="update", target=tid, issue=link, data=data,
+                                 before={k: before[k] for k in data})
+                if tid == INDEX and new_links and "body" in data:
+                    operation["bind_issue_urls"] = new_links
+                destination.append(operation)
+
+        content = {k: wanted[k] for k in ("title", "body")}
         if current is None:
-            ops.append(dict(action="create", target=tid, issue=link, data=data))
-        elif data:
-            ops.append(dict(action="update", target=tid, issue=link, data=data,
-                            before={k: current[k] for k in data}))
-        state = current["state"] if current else "open"
-        reason = current["state_reason"] if current else None
-        if wanted["state"] != state or (state == "closed" and wanted["state_reason"] != reason):
-            patch = {"state": wanted["state"], "state_reason": wanted["state_reason"] or "reopened"}
-            status_ops.append(dict(action="update", target=tid, issue=link, data=patch,
-                                   before={"state": state, "state_reason": reason}))
+            creates.append(dict(action="create", target=tid, issue=link, data=content))
+            current = dict(content, state="open", state_reason=None)
+        if tid == INDEX and links:
+            # Issue URLs are at most 183 characters under REPO and ISSUE_URL.
+            largest = NEW_LINK.sub(f"]({'x' * 183}#resolution)", links) if new_links else links
+            text(content["body"] + RESOLUTIONS + largest, "rendered issue body", 65000)
+            content = dict(content, body=content["body"] + RESOLUTIONS + links)
+        data = {k: v for k, v in content.items() if v != current[k]}
+        state, reason = current["state"], current["state_reason"]
+        desired_reason = wanted["state_reason"]
+        if state == "closed" and (wanted["state"] == "open" or desired_reason != reason):
+            reopen = dict(data, state="open", state_reason="reopened")
+            patch(early if tid == INDEX else ops, reopen, current)
+            current = {**current, **reopen}
+            data = {}
+        if desired_reason and current["state"] == "open":
+            patch(index_ops if tid == INDEX else status_ops,
+                  dict(data, state="closed", state_reason=desired_reason), current)
+        else:
+            patch(index_ops if tid == INDEX else ops, data, current)
 
     attached = {i["id"] for i in children}
     if len(attached | {found[t]["id"] for t in desired_issues if t != INDEX and t in found}) + sum(
             t not in found for t in desired_issues if t != INDEX) > 100:
         raise WayfinderError("selected threads would exceed GitHub's sub-issue limit")
     managed = {i["id"]: tid for tid, i in found.items() if tid != INDEX}
-    if doc.get("complete") and any(
-            i["state"] == "open" and managed.get(i["id"]) not in desired_issues
-            for i in children):
-        raise WayfinderError("cannot close the map with other open children")
+    if doc.get("complete") and (
+            any(tid != INDEX and tid not in desired_issues and i["state"] == "open" for tid, i in found.items())
+            or any(i["state"] == "open" and managed.get(i["id"]) not in desired_issues for i in children)):
+        raise WayfinderError("cannot close the map with other open threads or children")
     plans_by_tid = {t["id"]: t for t in doc["threads"]}
     for tid in plans_by_tid:
         if tid not in found or found[tid]["id"] not in attached:
@@ -345,8 +387,8 @@ def plan(doc, desired_issues, found, children, blockers):
             dependency_ops.extend(dict(action=action, target=tid, issue=target(found, tid),
                                        related=related, link=target(found, related)) for related in sorted(changed))
     # Remove outdated edges before adding new ones. Close the map only after its children.
-    return (ops + sorted(dependency_ops, key=lambda op: op["action"] == "block")
-            + sorted(status_ops, key=lambda op: op["target"] == INDEX))
+    return (creates + early + ops + sorted(dependency_ops, key=lambda op: op["action"] == "block")
+            + status_ops + index_ops)
 
 
 def satisfied(entry):
@@ -367,13 +409,17 @@ def check_claims(ops, found):
         raise WayfinderError("an issue in this change set is locked")
 
 
+def verify_record(record, found):
+    for tid, remote in record["issues"].items():
+        if tid not in found or remote != issue_ids(found[tid]):
+            raise WayfinderError(f"recorded issue for {tid} is missing or its identity changed; reconcile before syncing")
+
+
 def journal(path, identity, doc, found):
     entries = load(path) if path.exists() else {}
     key = f"{identity['id']}:{doc['map_id']}"
     record = entries.setdefault(key, {"issues": {}, "pending": None})
-    for tid, remote in record["issues"].items():
-        if tid not in found or remote != issue_ids(found[tid]):
-            raise WayfinderError(f"recorded issue for {tid} is missing or its marker changed; reconcile before syncing")
+    verify_record(record, found)
     pending = record["pending"]
     if pending and pending not in found:
         raise WayfinderError(f"uncertain create for {pending}; check GitHub for its marker before retrying")
@@ -471,30 +517,59 @@ def terminal_confirm(preview):
     return sys.stdin.readline().rstrip("\r\n") == answer
 
 
-def recheck(repo, op, found, children, blockers):
-    for tid in involved(op):
-        if tid in found and repo.get(found[tid]["number"]) != found[tid]:
-            raise WayfinderError(f"issue for {tid} changed after approval; preview again")
+def recheck(repo, identity, map_id, op, found, children, blockers):
     action, tid = op["action"], op["target"]
-    if action == "attach" or (tid == INDEX and op.get("data", {}).get("state") == "closed"):
-        now = repo.related(found[INDEX]["number"], "sub_issues")
-        if now != [next((i for i in found.values() if i["id"] == child["id"]), child) for child in children]:
+    by_id = {i["id"]: i for i in found.values()}
+
+    def expected(entries):
+        return sorted((by_id.get(i["id"], i) for i in entries), key=lambda i: i["id"])
+
+    if tid == INDEX and op.get("data", {}).get("state") == "closed":
+        # Re-discover even unattached threads: an interrupted or concurrent publish
+        # can leave a marked issue outside the native child list.
+        latest, latest_children, latest_blockers = repo.discover(map_id)
+        if (latest != found or latest_children != expected(children)
+                or any(entries != expected(blockers.get(part, [])) for part, entries in latest_blockers.items())):
+            raise WayfinderError("map issues or relationships changed after approval; preview again")
+    elif action == "attach":
+        if repo.related(found[INDEX]["number"], "sub_issues") != expected(children):
             raise WayfinderError("map children changed after approval; preview again")
-    if tid != INDEX and tid in found:
-        now = repo.related(found[tid]["number"], "dependencies/blocked_by")
-        expected = {i["id"]: i for i in blockers.get(tid, [])}
-        for item in found.values():
-            if item["id"] in expected:
-                expected[item["id"]] = item
-        if now != sorted(expected.values(), key=lambda item: item["id"]):
+    elif tid != INDEX and tid in found:
+        if repo.related(found[tid]["number"], "dependencies/blocked_by") != expected(blockers.get(tid, [])):
             raise WayfinderError(f"blockers for {tid} changed after approval; preview again")
+    if repo.identity() != identity:
+        raise WayfinderError("repository identity or visibility changed during apply")
+    # Compare the mutation target last, after the slower relationship/identity reads.
+    # GitHub's PATCH does not provide a documented compare-and-set precondition.
+    for part in reversed(involved(op)):
+        if part in found and repo.get(found[part]["number"]) != found[part]:
+            raise WayfinderError(f"issue for {part} changed after approval; preview again")
 
 
-def perform(repo, op, found, children, blockers, record, local_path, entries):
+def bound_payload(op, found):
+    data = op["data"]
+    if "bind_issue_urls" not in op:
+        return data
+    base, heading, links = data["body"].rpartition(RESOLUTIONS)
+    return dict(data, body=base + heading + NEW_LINK.sub(
+        lambda m: f"]({found[m[1]]['url']}#resolution)", links))
+
+
+def perform(repo, identity, map_id, op, found, children, blockers, record, local_path, entries):
     tid, action = op["target"], op["action"]
+
+    def guard():
+        recheck(repo, identity, map_id, op, found, children, blockers)
+
     if action == "create":
         record["pending"] = tid
         write(local_path, entries)  # A crash before receiving a result may have created this marker.
+        try:
+            guard()
+        except WayfinderError:
+            record["pending"] = None
+            write(local_path, entries)
+            raise
         try:
             current = issue(api(repo.issues, "POST", data=op["data"]), repo.name)
         except GitHubError as exc:
@@ -510,15 +585,18 @@ def perform(repo, op, found, children, blockers, record, local_path, entries):
     else:
         endpoint = f"{repo.issues}/{found[tid]['number']}"
         if action == "update":
-            current = issue(api(endpoint, "PATCH", data=op["data"]), repo.name)
+            data = bound_payload(op, found)
             before = found[tid]
-            unchanged = {k: v for k, v in before.items() if k not in op["data"] and k != "updated_at"}
+            guard()
+            current = issue(api(endpoint, "PATCH", data=data), repo.name)
+            unchanged = {k: v for k, v in before.items() if k not in data and k != "updated_at"}
             if (any(current[k] != v for k, v in unchanged.items())
-                    or any(current[k] != v for k, v in op["data"].items())):
+                    or any(current[k] != v for k, v in data.items())):
                 raise WayfinderError("updated issue differs from the approved change")
             found[tid] = current
         else:
             related = found[op["related"]]
+            guard()
             if action == "attach":
                 api(f"{endpoint}/sub_issues", "POST", data={"sub_issue_id": related["id"], "replace_parent": False})
                 children.append(related)
@@ -592,10 +670,7 @@ def apply_command(args, preview_path):
     preview_path.unlink()
     for op in operations:
         try:
-            if repo.identity() != identity:
-                raise WayfinderError("repository identity or visibility changed during apply")
-            recheck(repo, op, found, children, blockers)
-            perform(repo, op, found, children, blockers, record, local_path, entries)
+            perform(repo, identity, doc["map_id"], op, found, children, blockers, record, local_path, entries)
         except (WayfinderError, OSError, KeyError, TypeError, ValueError) as exc:
             known = ", ".join(i["url"] for i in record["issues"].values()) or "none confirmed"
             raise WayfinderError(f"paused at {op['action']} {op['target']}: {exc}; known issues: {known}. "
@@ -605,14 +680,16 @@ def apply_command(args, preview_path):
 
 def resume(args):
     map_url = args.map_url
+    local_record = None
     if map_url is None:
         # Local resume needs no new export. A session may have synced more than one map.
         path = args.session / "wayfinder/issues.json"
         records = load(path) if path.exists() else {}
-        urls = {record["issues"][INDEX]["url"] for record in records.values() if INDEX in record["issues"]}
-        if len(urls) != 1:
+        choices = [(key, record) for key, record in records.items() if INDEX in record["issues"]]
+        if len(choices) != 1:
             raise WayfinderError("pass --map with the GitHub issue URL for the map to resume")
-        map_url = urls.pop()
+        local_key, local_record = choices[0]
+        map_url = local_record["issues"][INDEX]["url"]
     match = ISSUE_URL.fullmatch(map_url)
     if not match:
         raise WayfinderError("map URL must be https://github.com/OWNER/REPO/issues/NUMBER")
@@ -621,8 +698,20 @@ def resume(args):
     map_id, kind = marker(index["body"])
     if kind != INDEX:
         raise WayfinderError("this URL is not a Wayfinder map index")
+    if local_record is not None:
+        identity = repo.identity()
+        if local_key != f"{identity['id']}:{map_id}" or local_record["issues"][INDEX] != issue_ids(index):
+            raise WayfinderError("recorded issue or map identity changed; reconcile before resuming")
+        found, children, known_blockers = repo.discover(map_id)
+        verify_record(local_record, found)
+        if found[INDEX] != index:
+            raise WayfinderError("map index changed while resuming; try again")
+    else:
+        children = repo.related(index["number"], "sub_issues")
+        known_blockers = {}
     threads, detail, seen = [], None, set()
-    for child in repo.related(index["number"], "sub_issues"):
+    login = None
+    for child in children:
         child_map, tid = marker(child["body"])
         if child_map != map_id or tid == INDEX or ISSUE_URL.fullmatch(child["url"])[1].lower() != repo.name.lower():
             continue
@@ -631,11 +720,17 @@ def resume(args):
         seen.add(tid)
         if child["state"] != "open" and args.thread != tid:
             continue
-        blockers = repo.related(child["number"], "dependencies/blocked_by")
+        blockers = known_blockers.get(tid)
+        if blockers is None:
+            blockers = repo.related(child["number"], "dependencies/blocked_by")
         blocked_by = [{k: b[k] for k in ("url", "title", "state")} for b in blockers]
         summary = {k: child[k] for k in ("url", "title", "state", "assignees")}
-        summary.update(id=tid, blocked_by=blocked_by,
-                       ready=child["state"] == "open" and all(satisfied(b) for b in blockers))
+        ready = child["state"] == "open" and all(satisfied(b) for b in blockers)
+        if ready and child["assignees"]:
+            if login is None:
+                login = api("user")["login"].lower()
+            ready = all(assignee == login for assignee in child["assignees"])
+        summary.update(id=tid, blocked_by=blocked_by, ready=ready)
         if child["state"] == "open":
             threads.append(summary)
         if args.thread == tid:
