@@ -168,6 +168,11 @@ export interface Draft {
   anchor?: string
 }
 
+export interface RoundResume {
+  from_step: string
+  discarded: string[]
+}
+
 export interface Snapshot {
   rev: number | string
   mode: 'app'
@@ -179,6 +184,7 @@ export interface Snapshot {
   chat: ChatEntry[]
   threads: Thread[]
   draft?: Draft | null
+  resume?: RoundResume
   review_registered: boolean
   /** Present once SDD registered a run; the shell then serves the run view. */
   run?: RunView | null

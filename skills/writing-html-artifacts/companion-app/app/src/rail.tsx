@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@astryxdesign/core/Button'
 import { STAGES, STAGE_LABELS, type Actions, type Decision, type StageId, type StageState } from './types'
 
@@ -52,6 +52,13 @@ export function ChangeForm({ decision, actions, onDone }: { decision: Decision; 
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const active = useRef(false)
+
+  // An edit request outlives its form, but its UI result belongs to this editor only.
+  useLayoutEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -64,6 +71,7 @@ export function ChangeForm({ decision, actions, onDone }: { decision: Decision; 
     const payload: Record<string, unknown> = { decision_id: decision.id, to }
     if (note.trim()) payload.note = note
     const result = await actions.send('edit-request', payload)
+    if (!active.current) return
     setBusy(false)
     if (result === 'error') setError('Could not send the change. Try again.')
     else onDone(true)
@@ -84,7 +92,10 @@ export function ChangeForm({ decision, actions, onDone }: { decision: Decision; 
       </p>
       <div className="actions">
         <Button type="submit" variant="primary" size="sm" label="Request change" isDisabled={busy} />
-        <Button type="button" variant="secondary" size="sm" label="Cancel" onClick={() => onDone(false)} />
+        <Button type="button" variant="secondary" size="sm" label="Cancel" onClick={() => {
+          active.current = false
+          onDone(false)
+        }} />
       </div>
     </form>
   )

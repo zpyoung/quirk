@@ -70,11 +70,21 @@ const draftStatus = {
   unsaved: 'Saving draft…',
   offline: 'Draft not saved. Retrying…',
   'too-large': 'Draft too large to save. Shorten an answer or comment.',
+  interrupted: 'Draft not saved.',
 }
 
-export function QuestionsView({ step, changed, draft, actions }: ViewProps<QuestionsStep>) {
-  const [state, setState] = useState<FormState>(() => restore(step, draft))
-  const [anchor, setAnchor] = useState(draft?.anchor)
+interface QuestionsProps extends ViewProps<QuestionsStep> {
+  resumedDraft?: Draft
+  rememberDraft?(value: Draft, bases: () => readonly Draft[]): void
+}
+
+export function QuestionsView({ step, changed, draft, actions, resumedDraft, rememberDraft }: QuestionsProps) {
+  const [state, setState] = useState<FormState>(() => restore(step, resumedDraft ?? draft))
+  const [anchor, setAnchor] = useState((resumedDraft ?? draft)?.anchor)
+  const [saved] = useState<Draft>(() => {
+    const restored = restore(step, draft)
+    return { answers: serialize(step, restored, false), comment: restored.comment, ...(draft?.anchor ? { anchor: draft.anchor } : {}) }
+  })
   const initialAnchor = useRef(anchor)
   const round = useRef<HTMLDivElement>(null)
   const progress = useRef<HTMLDivElement>(null)
@@ -118,7 +128,7 @@ export function QuestionsView({ step, changed, draft, actions }: ViewProps<Quest
     () => ({ answers: draftAnswers, comment: state.comment, ...(anchor ? { anchor } : {}) }),
     [draftAnswers, state.comment, anchor],
   )
-  const saveStatus = useDraftSync(step.id, draftValue, actions)
+  const saveStatus = useDraftSync(step.id, draftValue, actions, saved, rememberDraft)
 
   useEffect(() => {
     const root = round.current

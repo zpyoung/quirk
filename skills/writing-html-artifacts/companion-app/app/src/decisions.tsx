@@ -86,7 +86,7 @@ export function DecisionsPanel({ decisions, actions, questionIds }: { decisions:
               ) : null}
               {questionIds.has(selected.id) ? <a href={`#round-question-${selected.id}`}>Go to question</a> : null}
               {selected.status !== 'open' && (editing ? (
-                <ChangeForm decision={selected} actions={actions} onDone={(sent) => {
+                <ChangeForm key={selected.id} decision={selected} actions={actions} onDone={(sent) => {
                   setEditing(false)
                   if (sent) setRequested(selected.id)
                 }} />

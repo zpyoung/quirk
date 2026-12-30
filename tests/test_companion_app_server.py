@@ -913,6 +913,7 @@ def test_interrupted_round_resumes_only_compatible_answers(app: App, verdict: st
     resumed = app.step(spec, "--resume-from", old["step"], *flags)
     assert resumed["step"] != old["step"] and resumed["nonce"] != old["nonce"]
     assert app.snapshot()["draft"] == expected
+    assert app.snapshot()["resume"] == {"from_step": old["step"], "discarded": ["q1"] if flags else []}
     assert app.event("submit", {"answers": {}}, nonce=old["nonce"])[0] == 409
     assert json.loads((app.state / "drafts" / f"{old['step']}.json").read_text()) == draft
 
@@ -960,6 +961,10 @@ def test_question_event_size_is_encoded_and_oversize_does_not_save(app: App):
             assert app.snapshot()["draft"] == draft
             app.step(APPROACHES)
             assert app.post("/_quirk/app/event", wire)[0] == 200
+            assert app.event("submit", {"answers": {"q2": {"text": "x" * 70000}}},
+                             nonce=step["nonce"], client_id="late")[0] == 409
+            assert app.event("submit", {"answers": {"q2": {"text": "x" * 70000}}},
+                             nonce=app.snapshot()["step"]["nonce"])[0] == 400
             assert len(app.next()["events"]) == 1
         else:
             assert app.post("/_quirk/app/event", wire)[0] == 204

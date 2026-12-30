@@ -857,7 +857,7 @@ class _Handler(BaseHTTPRequestHandler):
         if step_id and kind in ("submit", "draft", "edit-decision"):
             step = _read_json(_state_dir(self.server.session) / "steps" / f"{step_id}.json")
         question_round = isinstance(step, dict) and step.get("kind") == "questions"
-        if body_size > MAX_BODY and kind != "submit" and not (question_round and kind == "draft"):
+        if body_size > MAX_BODY and kind not in ("submit", "draft"):
             return 400, {"error": f"body is over {MAX_BODY} bytes"}
         if kind == "draft" and not (isinstance(draft_step, str) and draft_step):
             return 400, {"error": "a draft must name its step"}
@@ -868,14 +868,17 @@ class _Handler(BaseHTTPRequestHandler):
                 kind == receipt.get("type") == "submit" and (receipt.get("step") or "").endswith("-questions")
             )):
                 return 200, {"duplicate": True}
+        if kind == "submit" and (current is None or nonce != current["nonce"]):
+            return 409, {"superseded": True}
+        if kind == "draft" and current is not None and draft_step != step_id:
+            return 409, {"superseded": True}
         if body_size > MAX_BODY and not question_round:
             return 400, {"error": f"body is over {MAX_BODY} bytes"}
         if kind in RUN_EVENT_TYPES:
             return self._record_run_event(app, kind, client_id, payload)
         if kind in ("chat", "comment"):
             return self._record_conversation(app, kind, client_id, payload, current)
-        needs_nonce = kind in ("submit", "edit-decision")
-        if needs_nonce and (current is None or nonce != current["nonce"]):
+        if kind == "edit-decision" and (current is None or nonce != current["nonce"]):
             return 409, {"superseded": True}
         if current is None:
             if kind == "continue" and not payload:
@@ -883,8 +886,6 @@ class _Handler(BaseHTTPRequestHandler):
                     return 200, {"duplicate": True}
                 return 204, None
             return 400, {"error": "no step is current"}
-        if kind == "draft" and draft_step != current["screen"]:
-            return 409, {"superseded": True}
         if not isinstance(step, dict):
             step = _read_json(_state_dir(self.server.session) / "steps" / f"{step_id}.json")
             if not isinstance(step, dict):

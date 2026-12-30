@@ -67,8 +67,11 @@ export default function App() {
         const result = await postEvent(boot, type, payload, { nonce })
         return finish(result === 'too-large' ? 'error' : result, type === 'edit-decision' && current ? current.id : null)
       },
-      saveDraft(stepId, payload) {
-        return boot ? postEvent(boot, 'draft', payload, { step: stepId }) : Promise.resolve('error')
+      async saveDraft(stepId, payload) {
+        if (!boot) return 'error'
+        const result = await postEvent(boot, 'draft', payload, { step: stepId })
+        if (result === 'superseded') refresh()
+        return result
       },
     }
   }, [boot, refresh])

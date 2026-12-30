@@ -185,7 +185,8 @@ class AppState:
         if "stage" in step and step["stage"] not in STAGES:
             raise AppStateError("stage")
         with self._locked():
-            seed = self._resume_draft(step, resume_from, set(discard))
+            discarded = set(discard)
+            seed = self._resume_draft(step, resume_from, discarded)
             registration = None
             if kind == "storybook-review":
                 from . import storybook
@@ -200,10 +201,10 @@ class AppState:
             self._write_json(f"steps/{step_id}.json", step)
             if seed is not None:
                 self._write_json(f"drafts/{step_id}.json", seed)
-            self._write_json(
-                "current.json",
-                {"screen": step_id, "nonce": nonce, "shown_at": time.time(), "mode": "app"},
-            )
+            current = {"screen": step_id, "nonce": nonce, "shown_at": time.time(), "mode": "app"}
+            if resume_from is not None:
+                current["resume"] = {"from_step": resume_from, "discarded": sorted(discarded)}
+            self._write_json("current.json", current)
             if registration is not None:
                 storybook.bind_step(self, step["revision"], registration, step_id, nonce)
             self._tick()
@@ -679,6 +680,8 @@ class AppState:
                 "mocks": self._mocks_view(),
             }
             if step_id is not None:
+                if "resume" in current:
+                    snap["resume"] = current["resume"]
                 draft = self._read_json(f"drafts/{step_id}.json", None)
                 if draft is not None:
                     snap["draft"] = draft

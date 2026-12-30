@@ -1,9 +1,11 @@
+import { useLayoutEffect, useState } from 'react'
 import { KitProvider } from '../blocks'
-import type { Actions, Draft, Snapshot, Step } from '../types'
+import type { Actions, Snapshot, Step } from '../types'
 import { ApproachesView } from './approaches'
 import type { ViewProps } from './common'
 import { DesignView } from './design'
 import { DoneView } from './done'
+import { createRoundDrafts } from './draft'
 import { EditCardView } from './edit-card'
 import { HandOffView } from './hand-off'
 import { MockReviewView } from './mock-review'
@@ -34,10 +36,8 @@ export function stepHtml(step: Step): string[] {
   return parts
 }
 
-function renderStep(step: Step, props: Omit<ViewProps, 'step'>) {
+function renderStep(step: Exclude<Step, { kind: 'questions' }>, props: Omit<ViewProps, 'step'>) {
   switch (step.kind) {
-    case 'questions':
-      return <QuestionsView key={step.id} step={step} {...props} />
     case 'approaches':
       return <ApproachesView key={step.id} step={step} {...props} />
     case 'storybook-review':
@@ -67,12 +67,24 @@ export interface StepAreaProps {
 
 /** The main area: the waiting view when the step is null or submitted, otherwise the view for the step's kind. */
 export function StepArea({ snapshot, token, actions, submittedStepId }: StepAreaProps) {
-  const { step } = snapshot
+  const { step, resume, draft } = snapshot
   const waiting = !step || snapshot.step_state === 'submitted' || submittedStepId === step.id
+  const [roundDrafts] = useState(createRoundDrafts)
+  useLayoutEffect(() => {
+    if (step && waiting) roundDrafts.forget(step.id)
+    if (resume) roundDrafts.forget(resume.from_step)
+  }, [roundDrafts, step?.id, waiting, resume])
   if (!step || waiting) return <WaitingView status={snapshot.status} actions={actions} />
-  const draft: Draft | null | undefined = snapshot.draft
   const changed = new Set(step.changed?.blocks ?? [])
-  return (
-    <KitProvider htmlParts={stepHtml(step)}>{renderStep(step, { changed, draft, actions, token, threads: snapshot.threads })}</KitProvider>
-  )
+  const props = { changed, draft, actions, token, threads: snapshot.threads }
+  if (step.kind === 'questions') {
+    const resumedDraft = resume ? roundDrafts.resume(resume, step.questions, draft ?? {}) : undefined
+    return (
+      <KitProvider htmlParts={stepHtml(step)}>
+        <QuestionsView key={step.id} step={step} {...props} resumedDraft={resumedDraft}
+          rememberDraft={(value, bases) => roundDrafts.remember(step.id, { questions: step.questions, value, bases })} />
+      </KitProvider>
+    )
+  }
+  return <KitProvider htmlParts={stepHtml(step)}>{renderStep(step, props)}</KitProvider>
 }

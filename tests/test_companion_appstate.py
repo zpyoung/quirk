@@ -502,6 +502,19 @@ def test_snapshot_includes_ux_review_after_a_mock_registration(st):
     assert stage_ids(st) == list(STAGES)
 
 
+def test_resume_metadata_survives_reopen_without_a_saved_draft(st, tmp_path):
+    spec = {"kind": "questions", "questions": [{"id": "topic", "type": "text"}]}
+    original = st.write_step(spec)
+    st.write_step({"kind": "edit-card"})
+    st.write_step(spec, resume_from=original["step"], discard=["topic"])
+    reopened = AppState(tmp_path)
+    snap = reopened.snapshot()
+    assert "draft" not in snap
+    assert snap["resume"] == {"from_step": original["step"], "discarded": ["topic"]}
+    reopened.write_step(spec)
+    assert "resume" not in reopened.snapshot()
+
+
 def test_snapshot_draft_for_current_step_only(st):
     st.save_draft("0001-q", {"answers": {"a": 1}})
     r = st.write_step({"kind": "q", "stage": "questions"})
