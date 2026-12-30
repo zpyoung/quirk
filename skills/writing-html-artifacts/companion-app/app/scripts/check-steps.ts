@@ -246,6 +246,38 @@ for (const file of files) {
   if (render(snapshot(story, { step_state: 'submitted' })).includes('data-step-kind="storybook-review"')) fail('storybook', 'submitted review remains actionable')
 }
 
+// A round uses question IDs for links and keeps authored experiment controls outside the response form.
+{
+  const step: Step = {
+    id: 'round-2', nonce: 'n', v: 1, stage: 'questions', kind: 'questions', title: 'Round 2',
+    questions: Array.from({ length: 18 }, (_, n) => ({
+      id: `q${n}`, type: 'text', header: n % 2 ? 'Renewals' : 'Cancellation', prompt: `Question ${n}`,
+      ...(n === 0 ? { context: 'Morgan cancels <today>.', why: 'It changes access tomorrow.',
+        content_html: '<button>Move cancellation date</button>' } : {}),
+    })),
+  }
+  const html = render(snapshot(step, { draft: { answers: { q0: { text: 'Later' }, q1: { skipped: true } }, anchor: 'q1' } }))
+  for (const text of ['18 ready', '1 answered', '1 skipped', '16 unanswered', 'Next unanswered',
+    'Morgan cancels &lt;today&gt;.', 'It changes access tomorrow.', '1. Cancellation', '2. Renewals']) {
+    if (!html.includes(text)) fail('long round', `missing ${text}`)
+  }
+  if (blockChunks(html, 'question:', 'data-block-id="').length !== 18) fail('long round', 'not every question is rendered')
+  if (html.indexOf('Question 16') > html.indexOf('Question 1</legend>')) {
+    fail('long round', 'topics are not grouped')
+  }
+  if (/<form\b[^>]*>[\s\S]*Move cancellation date[\s\S]*<\/form>/.test(html)) fail('long round', 'preview button can trigger answer submission')
+
+  const graph = renderShell(snapshot(step, { decisions: [
+    { id: 'term', stage: 'questions', area: 'Cancellation', label: 'Access <today>', value: 'Until expiry', status: 'confirmed', kind: 'term' },
+    { id: 'q0', stage: 'questions', area: 'Cancellation', label: 'When access ends', value: '', status: 'open', depends_on: ['term'] },
+    { id: 'follow', stage: 'questions', area: 'Renewals', label: 'Restore renewal', value: '', status: 'open', depends_on: ['q0'] },
+    { id: 'unknown', stage: 'questions', area: 'Renewals', label: 'Credit rules', value: 'Need research', status: 'open', kind: 'unknown' },
+  ] }))
+  for (const text of ['Glossary', 'Access &lt;today&gt;', 'Agreed', 'Blocked', 'When access ends', 'Restore renewal', 'Unknowns', 'Credit rules']) {
+    if (!graph.includes(text)) fail('decision map', `missing ${text}`)
+  }
+}
+
 const waitingStatus: Status = { text: 'Checking approaches', progress: '2/3', interruptible: true, started_at: new Date().toISOString() }
 const waiting = render(snapshot(null, { status: waitingStatus }))
 if (!waiting.includes('Continue without the rest')) fail('waiting', 'no "Continue without the rest" button when interruptible')

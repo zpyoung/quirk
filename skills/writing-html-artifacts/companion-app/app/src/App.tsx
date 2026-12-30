@@ -47,24 +47,25 @@ export default function App() {
   }, [step?.id, step?.nonce])
 
   const actions = useMemo<Actions>(() => {
-    const finish = (result: PostResult, optimisticStep: string | null): PostResult => {
+    const finish = <R extends PostResult,>(result: R, optimisticStep: string | null): R => {
       if (result === 'ok' && optimisticStep) setSubmittedStepId(optimisticStep)
       if (result === 'superseded') setSubmittedStepId(null)
-      if (result !== 'error') refresh()
+      if (result === 'ok' || result === 'superseded') refresh()
       return result
     }
     return {
       async submit(payload) {
         const current = stepRef.current
         if (!boot || !current) return 'error'
-        return finish(await postEvent(boot, 'submit', payload, { nonce: current.nonce }), current.id)
+        const result = await postEvent(boot, 'submit', payload, { nonce: current.nonce })
+        return finish(result === 'too-large' && current.kind !== 'questions' ? 'error' : result, current.id)
       },
       async send(type, payload, withNonce) {
         if (!boot) return 'error'
         const current = stepRef.current
         const nonce = withNonce ? current?.nonce : undefined
         const result = await postEvent(boot, type, payload, { nonce })
-        return finish(result, type === 'edit-decision' && current ? current.id : null)
+        return finish(result === 'too-large' ? 'error' : result, type === 'edit-decision' && current ? current.id : null)
       },
       saveDraft(stepId, payload) {
         return boot ? postEvent(boot, 'draft', payload, { step: stepId }) : Promise.resolve('error')

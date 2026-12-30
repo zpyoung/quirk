@@ -56,6 +56,15 @@ const check = (ok: boolean, message: string) => {
   check(!gate.wants('s1', typed), 'a superseded draft is retried')
 }
 
+// A rejected size is terminal for the unchanged body; typing a shorter draft can recover.
+{
+  const gate = createDraftGate()
+  const oversized: Draft = { answers: { q1: { text: 'oversized' } }, anchor: 'q1' }
+  gate.wants('s1', { comment: '' })
+  await gate.save('s1', oversized, async () => 'too-large')
+  check(!gate.wants('s1', { ...oversized }), 'an unchanged oversized draft is retried')
+  check(gate.wants('s1', { ...oversized, answers: { q1: { text: 'short' } } }), 'shortening an oversized draft does not allow recovery')
+}
 // saves for a step are serialized, so an older request can never reach the server after a newer one
 {
   const gate = createDraftGate()
@@ -237,10 +246,13 @@ check(checkedIds(viewHandOff(handOff, { pick: 'stop' })).join() === 'stop', 'the
     const boot = { token: 'tok', session: 's' }
     check((await postEvent(boot, 'draft', { comment: 'x' }, { step: 'step-9' })) === 'ok', 'a saved draft is not ok')
     check(sent[0]?.body.step === 'step-9' && !('nonce' in (sent[0]?.body ?? {})), 'the draft body does not carry the step id')
+    status = 413
+    check((await postEvent(boot, 'draft', { comment: 'x' }, { step: 'step-9' })) === 'too-large', 'a 413 draft is not reported as too large')
+    check((await postEvent(boot, 'submit', {}, { nonce: 'n1' })) === 'too-large', 'a 413 submit is not reported as too large')
     status = 409
     check((await postEvent(boot, 'draft', { comment: 'x' }, { step: 'step-9' })) === 'superseded', 'a 409 draft is not reported as superseded')
     await postEvent(boot, 'submit', { pick: 'one' }, { nonce: 'n1' })
-    check(sent[2]?.body.nonce === 'n1' && !('step' in (sent[2]?.body ?? {})), 'a submit body does not carry just the nonce')
+    check(sent.at(-1)?.body.nonce === 'n1' && !('step' in (sent.at(-1)?.body ?? {})), 'a submit body does not carry just the nonce')
   } finally {
     globalThis.fetch = realFetch
   }

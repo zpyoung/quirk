@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { AgentHtml, Diagram, blockKey } from '../blocks'
 import type { AnswerState, Draft, Question, Step } from '../types'
 import { stripRecommended } from '../format'
@@ -56,16 +56,118 @@ function serialize(step: QuestionsStep, state: FormState, forSubmit: boolean): R
   return out
 }
 
+function questionId(id: string) {
+  return `round-question-${id}`
+}
+
+function jump(target: HTMLElement | null) {
+  target?.scrollIntoView()
+  target?.focus({ preventScroll: true })
+}
+
+const draftStatus = {
+  saved: 'Draft saved',
+  unsaved: 'Saving draft…',
+  offline: 'Draft not saved. Retrying…',
+  'too-large': 'Draft too large to save. Shorten an answer or comment.',
+}
+
 export function QuestionsView({ step, changed, draft, actions }: ViewProps<QuestionsStep>) {
   const [state, setState] = useState<FormState>(() => restore(step, draft))
+  const [anchor, setAnchor] = useState(draft?.anchor)
+  const initialAnchor = useRef(anchor)
+  const round = useRef<HTMLDivElement>(null)
+  const progress = useRef<HTMLDivElement>(null)
+  const submitting = useRef(false)
   const [busy, setBusy] = useState(false)
+  const [validate, setValidate] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [rejected, setRejected] = useState<FormState | null>(null)
 
+  const topics = useMemo(() => {
+    const groups = new Map<string, Question[]>()
+    for (const question of step.questions) {
+      const label = question.header || 'General'
+      const group = groups.get(label)
+      if (group) group.push(question)
+      else groups.set(label, [question])
+    }
+    return [...groups]
+  }, [step.questions])
+  const missing = new Set<string>()
+  let skipped = 0
+  let seenAnchor = false
+  let afterAnchor: string | undefined
+  for (const [, questions] of topics) {
+    for (const { id } of questions) {
+      const answer = state.answers[id]
+      if (answer?.skipped) skipped++
+      else if (!isAnswered(answer)) {
+        missing.add(id)
+        if (seenAnchor && !afterAnchor) afterAnchor = id
+      }
+      if (id === anchor) seenAnchor = true
+    }
+  }
+  const ready = step.questions.length
+  const firstMissing = missing.values().next().value
+  const nextUnanswered = afterAnchor ?? firstMissing
+
+  const draftAnswers = useMemo(() => serialize(step, state, false), [step.questions, state.answers])
   const draftValue = useMemo<Draft>(
-    () => ({ answers: serialize(step, state, false), comment: state.comment }),
-    [step, state],
+    () => ({ answers: draftAnswers, comment: state.comment, ...(anchor ? { anchor } : {}) }),
+    [draftAnswers, state.comment, anchor],
   )
-  useDraftSync(step.id, draftValue, actions)
+  const saveStatus = useDraftSync(step.id, draftValue, actions)
+
+  useEffect(() => {
+    const root = round.current
+    if (!root) return
+    const cards = root.querySelectorAll<HTMLElement>('[data-round-question]')
+    const progressBar = progress.current
+    const measure = () => root.style.setProperty('--round-offset', `${(progressBar?.offsetHeight ?? 0) + 12}px`)
+    const observer = new ResizeObserver(measure)
+    if (progressBar) observer.observe(progressBar)
+    measure()
+    if (initialAnchor.current) document.getElementById(questionId(initialAnchor.current))?.scrollIntoView()
+    let frame = 0
+    const onScroll = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const bounds = root.getBoundingClientRect()
+        const edge = Math.max(0, progress.current?.getBoundingClientRect().bottom ?? 0) + 12
+        if (bounds.top > edge || bounds.bottom <= edge) return
+        let low = 0
+        let high = cards.length
+        while (low < high) {
+          const mid = (low + high) >>> 1
+          if (cards[mid].getBoundingClientRect().bottom <= edge) low = mid + 1
+          else high = mid
+        }
+        const topCard = cards[low]
+        if (topCard && topCard.getBoundingClientRect().top < window.innerHeight) setAnchor(topCard.dataset.roundQuestion)
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [])
+
+  const goToQuestion = (id: string, input = false) => {
+    const card = document.getElementById(questionId(id))
+    setAnchor(id)
+    const answer = input ? card?.querySelector<HTMLElement>('[data-answer]') : null
+    jump(answer || card)
+  }
+
+  const follow = (event: MouseEvent<HTMLAnchorElement>, callback: () => void) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    callback()
+  }
 
   const patch = (qid: string, next: Partial<AnswerState> | ((a: AnswerState) => AnswerState)) =>
     setState((s) => {
@@ -76,41 +178,88 @@ export function QuestionsView({ step, changed, draft, actions }: ViewProps<Quest
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    const missing = step.questions.filter((q) => !isAnswered(state.answers[q.id]))
-    if (missing.length) {
-      setError(`Answer or skip: ${missing.map((q) => q.prompt).join('; ')}`)
+    if (submitting.current || rejected === state) return
+    setError(null)
+    if (firstMissing) {
+      setValidate(true)
+      // The input's error description must be present before assistive tech reads the newly focused input.
+      requestAnimationFrame(() => goToQuestion(firstMissing, true))
       return
     }
-    setError(null)
+    submitting.current = true
     setBusy(true)
     const payload: Record<string, unknown> = { answers: serialize(step, state, true) }
     if (state.comment.trim()) payload.comment = state.comment
     const result = await actions.submit(payload)
-    if (result === 'error') {
+    if (result === 'error' || result === 'too-large') {
+      submitting.current = false
       setBusy(false)
-      setError('Could not send your answers. Check the connection and try again.')
+      if (result === 'too-large') setRejected(state)
+      else setError('Could not send your answers. Check the connection and try again.')
     }
   }
 
   return (
     <StepFrame step={step} changed={changed}>
-      <form className="question-form" onSubmit={onSubmit} noValidate>
-        {step.questions.map((question) => (
-          <QuestionBlock
-            key={question.id}
-            stepId={step.id}
-            question={question}
-            answer={state.answers[question.id]}
-            changed={changed}
-            patch={(next) => patch(question.id, next)}
-          />
-        ))}
-        <CommentField value={state.comment} onChange={(comment) => setState((s) => ({ ...s, comment }))} label="Comment on this batch (optional)" />
-        <FormError message={error} />
-        <div className="actions">
-          <SubmitButton label="Submit answers" busy={busy} />
+      <div className="question-form">
+        <div id="round-progress" ref={progress} className="round-progress" tabIndex={-1} data-current-question={anchor}>
+          <div className="round-progress-row">
+            <p className="round-tally" aria-label="Round progress" role="status">
+              <strong>{ready} ready</strong><span>{ready - skipped - missing.size} answered</span>
+              <span>{skipped} skipped</span><span>{missing.size} unanswered</span>
+            </p>
+            <button type="button" className="link-button" disabled={!nextUnanswered} onClick={() => {
+              if (nextUnanswered) goToQuestion(nextUnanswered, true)
+            }}>Next unanswered</button>
+          </div>
+          <nav className="round-topics" aria-label="Round topics">
+            {topics.map(([label], i) => (
+              <a key={label} href={`#round-topic-${i + 1}`}
+                onClick={(event) => follow(event, () => jump(document.getElementById(`round-topic-${i + 1}`)))}>
+                {i + 1}. {label}
+              </a>
+            ))}
+          </nav>
+          <div className="round-progress-row">
+            <p className="draft-status" data-state={saveStatus} role="status">{draftStatus[saveStatus]}</p>
+            <a className="round-mobile-link" href="#session-panel">Chat and decisions</a>
+          </div>
         </div>
-      </form>
+        <div className="round-questions" ref={round}>
+          {topics.map(([label, questions], i) => (
+            <section className="round-topic" key={label} aria-labelledby={`round-topic-${i + 1}`}>
+              <h2 id={`round-topic-${i + 1}`} tabIndex={-1}>{i + 1}. {label}</h2>
+              {questions.map((question) => (
+                <QuestionBlock
+                  key={question.id}
+                  stepId={step.id}
+                  question={question}
+                  answer={state.answers[question.id]}
+                  invalid={validate && missing.has(question.id)}
+                  changed={changed}
+                  patch={(next) => patch(question.id, next)}
+                />
+              ))}
+            </section>
+          ))}
+        </div>
+        <CommentField value={state.comment} onChange={(comment) => setState((s) => ({ ...s, comment }))} label="Comment on this batch (optional)" />
+        {validate && missing.size ? (
+          <div className="round-errors">
+            <p className="form-error" role="alert">Answer or skip {missing.size === 1 ? 'the remaining question' : `the ${missing.size} remaining questions`}.</p>
+            <ul>
+              {topics.flatMap(([, questions]) => questions.filter((q) => missing.has(q.id)).map((q) => (
+                <li key={q.id}><a href={`#${questionId(q.id)}`} onClick={(event) => follow(event, () => goToQuestion(q.id, true))}>{q.prompt}</a></li>
+              )))}
+            </ul>
+          </div>
+        ) : null}
+        <FormError message={rejected === state ? 'Answers are too large to submit. Shorten an answer or comment, then try again.' : error} />
+        {/* Experiment controls never share a form with Submit, even if their markup uses a default submit button. */}
+        <form className="actions" onSubmit={onSubmit}>
+          <SubmitButton label="Submit answers" busy={busy} disabled={rejected === state} />
+        </form>
+      </div>
     </StepFrame>
   )
 }
@@ -119,16 +268,20 @@ interface QuestionBlockProps {
   stepId: string
   question: Question
   answer: AnswerState | undefined
+  invalid: boolean
   changed: Set<string>
   patch(next: Partial<AnswerState> | ((a: AnswerState) => AnswerState)): void
 }
 
-function QuestionBlock({ stepId, question, answer, changed, patch }: QuestionBlockProps) {
+function QuestionBlock({ stepId, question, answer, invalid, changed, patch }: QuestionBlockProps) {
   const uid = useId()
   const skipped = Boolean(answer?.skipped)
   const selected = answer?.selected ?? []
   const options = orderedOptions(question)
+  const hasPreviews = options.some((option) => option.preview_html)
   const name = `${uid}-${question.id}`
+  const errorId = `${name}-error`
+  const inputAttrs = { disabled: skipped, 'aria-invalid': invalid || undefined, 'aria-describedby': invalid ? errorId : undefined }
 
   const toggle = (oid: string) =>
     patch((a) => {
@@ -138,22 +291,24 @@ function QuestionBlock({ stepId, question, answer, changed, patch }: QuestionBlo
     })
 
   return (
-    <div className="question" data-skipped={skipped || undefined} {...blockAttrs(`question:${question.id}`, changed)}>
-      <fieldset disabled={skipped}>
-      <legend>
-        {question.header ? <span className="question-header">{question.header}</span> : null}
-        <span className="question-prompt">{question.prompt}</span>
-      </legend>
+    <div className="question" id={questionId(question.id)} tabIndex={-1} role="group" aria-labelledby={`${name}-prompt`}
+      data-round-question={question.id} data-skipped={skipped || undefined} {...blockAttrs(`question:${question.id}`, changed)}>
+      <fieldset>
+      <legend className="question-prompt" id={`${name}-prompt`}>{question.prompt}</legend>
+      {question.context ? <p className="question-context">{question.context}</p> : null}
+      {question.why ? <p className="question-why"><strong>Why it matters:</strong> {question.why}</p> : null}
+      {invalid ? <p id={errorId} className="form-error">Enter an answer or skip this question.</p> : null}
       <AgentHtml key={blockKey(stepId, `content:${question.id}`)} html={question.content_html} />
       {question.diagram ? <Diagram key={blockKey(stepId, `diagram:${question.id}`)} source={question.diagram} /> : null}
+      {hasPreviews || question.content_html ? <p className="experiment-note">Explore the preview without choosing an answer.</p> : null}
       {question.type === 'text' ? (
         <div className="field">
           <label htmlFor={`${name}-text`}>Your answer</label>
-          <textarea id={`${name}-text`} rows={3} value={answer?.text ?? ''} onChange={(e) => patch({ text: e.target.value })} />
+          <textarea id={`${name}-text`} rows={3} value={answer?.text ?? ''} onChange={(e) => patch({ text: e.target.value })} data-answer {...inputAttrs} />
         </div>
       ) : (
         <>
-          <div className="options" data-visual={options.some((option) => option.preview_html) || undefined}>
+          <div className="options" data-visual={hasPreviews || undefined}>
             {options.map((option) => {
               const inputId = `${name}-${option.id}`
               const recommended = option.id === question.recommended
@@ -167,6 +322,8 @@ function QuestionBlock({ stepId, question, answer, changed, patch }: QuestionBlo
                       value={option.id}
                       checked={selected.includes(option.id)}
                       onChange={() => toggle(option.id)}
+                      data-answer
+                      {...inputAttrs}
                     />
                     <span className="option-text">
                       <span className="option-label">
@@ -187,6 +344,8 @@ function QuestionBlock({ stepId, question, answer, changed, patch }: QuestionBlo
               id={`${name}-other`}
               type="text"
               value={answer?.other ?? ''}
+              data-answer
+              {...inputAttrs}
               onChange={(e) =>
                 patch((a) => ({ ...a, other: e.target.value, selected: question.type === 'single' && e.target.value ? [] : a.selected }))
               }

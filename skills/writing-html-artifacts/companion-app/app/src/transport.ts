@@ -29,6 +29,7 @@ export async function postEvent(
         body,
       })
       if (response.status === 409) return 'superseded'
+      if (response.status === 413 && (type === 'draft' || type === 'submit')) return 'too-large'
       return response.ok ? 'ok' : 'error'
     } catch {
       if (attempt === POST_RETRIES) return 'error'
