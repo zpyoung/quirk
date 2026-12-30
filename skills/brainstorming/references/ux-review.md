@@ -10,7 +10,7 @@ It runs automatically for UI work, and the user can skip it from the review scre
 
 - UI means a screen a person uses (web, app or desktop pages, components, dialogs, flows) or a generated page (HTML reports, dashboards, companion or artifact pages).
 - Terminal UIs and CLI output don't count. A brainstorm that only touches those, or an API with no screens, sees no UX review stage, question, chat line or mock.
-- Decide at domain detection. For UI work, say once in the chat that project-story or offline-sketch review comes after the approach pick and can be skipped, and record a decision with stage `ux-review` through `decide` at that moment (label `UX review`, value `runs after the approach pick`); that is what adds the *UX review* stage to the rail. Don't ask whether to run the review; do ask before Storybook setup as described in [storybook.md](storybook.md#1-inspect-choose-and-ask-before-setup).
+- Decide at domain detection. For UI work, say once in the chat that project-story or offline-sketch review comes after the approach pick and can be skipped. Include `{"id":"ux-review","stage":"ux-review","area":"Process","label":"UX review","value":"runs after the approach pick","status":"confirmed"}` in `decide` to add the stage to the rail. Keep this ID for the verdict; it is not an interview question. Don't ask whether to run the review; do ask before Storybook setup as described in [storybook.md](storybook.md#1-inspect-choose-and-ask-before-setup).
 
 ## Offline mock path
 
@@ -129,17 +129,20 @@ Skip review is always allowed and moves the brainstorm straight to the design se
 
 ## After sign-off
 
+A visual verdict does not settle a new behavior question or approve publication. Return material gaps to the [discovery round](frontier.md) before design sign-off. Record dependencies and refresh affected states after resolution. For Storybook, preserve full coverage under the [reapproval rules](storybook.md#7-scoped-reapproval-and-recovery); a changed inventory needs a new full review. Skip review skips the visual artifact, not the behavior decisions it uncovered.
+
 The signed-off mock feeds the design sections and the spec.
 
-- Design sections cite screens by name ("Saved exports, empty") instead of re-describing layouts. Pins carried as open questions are listed in the first design section that touches them.
-- When the logic spec is written, export the final version next to it:
+- Design sections cite screens by name ("Saved exports, empty") instead of re-describing layouts. Resolve in-scope behavior raised by pins before design approval.
+- Export approved evidence next to the staged spec, where `SPEC` is `$SESSION/spec/<final-slug>`. For Storybook, set `SPEC` to that same staging directory when following the [Storybook export protocol](storybook.md#4-register-review-and-export-approval); keep the revision receipt, report, frozen images and archived sources intact. Do not import sources or publish evidence at visual approval.
+- For the offline sketch, export the final version into the same staging tree:
 
   ```bash
-  python3 "$COMPANION" mock-export "$SESSION" --version 3 --out docs/quirk/specs/<date-slug>/mock
+  python3 "$COMPANION" mock-export "$SESSION" --version 3 --out "$SPEC/mock"
   ```
 
   It writes `mock.html` (the harness in offline mode, opens from disk), `screens.md` (the inventory with components and gaps) and `review.json` (every pin, its replies and its outcome).
-- The spec's Screens section and per-screen acceptance items are required by the [logic-spec rubric](../../writing-specs/logic-spec.md). Gaps become open questions.
+- The spec's Screens section and per-screen acceptance items are required by the [logic-spec rubric](../../writing-specs/logic-spec.md). Keep paths relative to the spec; publish only approved evidence after final spec sign-off.
 - The offline mock is the sketch target. Execution rebuilds it in the project's stack and never lifts mock code. It grants no exact image approval; the [Storybook acceptance protocol](storybook.md#6-verify-the-built-app-in-both-execution-paths) applies only when a real project revision was approved.
 
 ## Terminal flow

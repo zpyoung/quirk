@@ -1,0 +1,52 @@
+{
+  "v": 1,
+  "kind": "questions",
+  "stage": "questions",
+  "title": "Round 2 · Subscription management",
+  "questions": [
+    {
+      "id": "access-end", "type": "single", "header": "Cancellation", "prompt": "When does access end?",
+      "context": "Morgan paid for April and cancels on April 12. Can Morgan still sign in tomorrow?",
+      "why": "The confirmation must say when access ends. Refunding a payment is a separate decision.",
+      "recommended": "period-end",
+      "options": [
+        {"id": "period-end", "label": "End of paid period", "description": "Keeps paid access, but needs a pending state.", "preview_html": "<div style=\"width:100%;display:flex;justify-content:space-between\"><span>Apr 1</span><span>Apr 30</span></div><meter aria-label=\"Days with access in April\" min=\"0\" max=\"30\" value=\"30\" style=\"width:100%\"></meter><details><summary>Try April 13</summary><p>Access through April 30</p></details>"},
+        {"id": "immediate", "label": "Immediately", "description": "Stops access at once, but Morgan loses paid days.", "preview_html": "<div style=\"width:100%;display:flex;justify-content:space-between\"><span>Apr 1</span><span>Apr 30</span></div><meter aria-label=\"Days with access in April\" min=\"0\" max=\"30\" value=\"12\" style=\"width:100%\"></meter><details><summary>Try April 13</summary><p>Sign-in blocked</p></details>"}
+      ]
+    },
+    {"id": "cancellation-notice", "type": "text", "header": "Cancellation", "prompt": "What does the receipt promise?",
+     "context": "Morgan keeps the cancellation receipt.", "why": "The receipt sets expectations even if the account is inaccessible."},
+    {"id": "refund-timing", "type": "text", "header": "Cancellation", "prompt": "When is a refund processed?",
+     "context": "A refund is approved on a Friday.", "why": "The confirmation needs to explain when Morgan should expect the money."},
+    {"id": "time-zone", "type": "text", "header": "Cancellation", "prompt": "Whose time zone applies?",
+     "context": "The account owner and administrator work in different time zones.", "why": "An expiry date can otherwise mean different days to each person."},
+    {"id": "prorate", "type": "text", "header": "Billing", "prompt": "How should proration work?",
+     "context": "A plan changes halfway through the month.", "why": "The next bill should explain any partial charge."},
+    {"id": "invoice-copy", "type": "text", "header": "Billing", "prompt": "Who gets a copy of the invoice?",
+     "context": "An administrator renewed the plan for the account owner.", "why": "Invoices may reveal billing details not everyone should see."},
+    {"id": "balance", "type": "text", "header": "Billing", "prompt": "What happens to a credit balance?",
+     "context": "An account closes with credit left.", "why": "Morgan needs to know whether to request repayment."},
+    {"id": "tax", "type": "text", "header": "Billing", "prompt": "Which taxes appear on the receipt?",
+     "context": "Billing and account addresses are in different regions.", "why": "The receipt must explain the amount charged."},
+    {"id": "retry", "type": "text", "header": "Billing", "prompt": "When should billing retry?",
+     "context": "An expired card causes a renewal charge to fail.", "why": "Retry timing determines how much time Morgan has to fix payment."},
+    {"id": "grace", "type": "text", "header": "Access", "prompt": "Is there a grace period?",
+     "context": "Morgan cannot update payment before the renewal date.", "why": "A grace period could prevent interruption but extend unpaid access."},
+    {"id": "read-only", "type": "text", "header": "Access", "prompt": "What can users read without access?",
+     "context": "Morgan signs in after access ends.", "why": "Keeping records visible is different from allowing new work."},
+    {"id": "exports", "type": "text", "header": "Access", "prompt": "Can users export their history?",
+     "context": "Morgan needs a copy of records held in the closed account.", "why": "The policy determines whether they must export before expiry."},
+    {"id": "support", "type": "text", "header": "Access", "prompt": "Can support reopen an account?",
+     "context": "An owner says a cancellation was accidental.", "why": "Reopening may affect both account access and charges."},
+    {"id": "delegates", "type": "text", "header": "Access", "prompt": "What happens to delegates?",
+     "context": "Morgan manages an account with three invited coworkers.", "why": "Coworkers may lose access without seeing the billing notice."},
+    {"id": "reason", "type": "text", "header": "Audit", "prompt": "What reason goes in the history?",
+     "context": "Both a voluntary cancellation and a failed payment can end access.", "why": "Support needs to distinguish those outcomes later."},
+    {"id": "retention", "type": "text", "header": "Audit", "prompt": "How long does the history stay available?",
+     "context": "A question about a charge arrives after the account closes.", "why": "Retention controls how far back support can verify an event."},
+    {"id": "audit-view", "type": "text", "header": "Audit", "prompt": "Who can view the history?",
+     "context": "Support and the account owner want to review the same event.", "why": "The history may include details intended for only one of them."},
+    {"id": "audit-export", "type": "text", "header": "Audit", "prompt": "Who can export the history?",
+     "context": "An administrator wants to attach a history file to a reimbursement request.", "why": "Exported details leave the account's access controls."}
+  ]
+}

@@ -18,6 +18,8 @@ An example can also carry a [details section](#details-sections) for an illustra
 
 Write an example wherever the scenario has something to show, in the same pass as the scenario itself. A scenario with nothing to show carries none: neither records nor any other concrete illustration (a naming rule, a placement rule). Request/response scenarios (API shape, webhooks, CLI output) keep the same three labels, never a details section (the section is for what the three labels can't hold): the walkthrough is the request or command, and Data after is the response or output.
 
+Start with the concrete cases settled in discovery, including the boundaries. For an approved end-of-period cancellation, Morgan cancels April 12 with April paid. Data after cancellation shows renewal off and access through April 30. A sign-in on April 30 still succeeds; one on May 1 no longer grants paid access. Keep those outcomes in the scenarios' Then, not just the example. Refunds belong to a separate scenario only if in scope; don't add a credit to the example to make the story feel complete.
+
 ## Details sections
 
 Some things a scenario shows aren't records changing: screen states, message copy, a timeline, a decision table. Give those a details section, one titled block of markdown on the example.

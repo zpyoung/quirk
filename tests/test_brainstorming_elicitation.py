@@ -77,19 +77,6 @@ def test_reference_file_is_linked_from_skill() -> None:
 # --- the coverage gate --------------------------------------------------
 
 
-def test_coverage_gate_is_a_checklist_step() -> None:
-    body = skill()
-    assert "Essential-coverage check" in body, "no coverage-gate checklist step"
-    assert "13. **Transition to implementation**" in body, \
-        "checklist not renumbered to 13 steps after inserting the gate and the UX review"
-
-
-def test_coverage_gate_in_flow_graph() -> None:
-    """The gate must be visible in the diagram, not only the prose."""
-    body = skill()
-    assert "Essential-coverage\\ncheck" in body, "coverage gate missing from the digraph"
-
-
 # --- the altitude rule --------------------------------------------------
 
 
@@ -141,15 +128,6 @@ def test_research_findings_become_candidate_questions() -> None:
     """Bounded by construction: findings are candidates, not questions."""
     assert "candidate question" in skill().lower(), \
         "Result Integration does not route findings through candidate questions"
-
-
-def test_candidate_survivors_enter_the_question_flow() -> None:
-    """A screened candidate with no stated destination vanishes after screening."""
-    body = skill()
-    assert "asked in that area's drill-in" in body, \
-        "surviving candidates have no route into the gray-area drill-in"
-    assert "remaining-questions batch" in body, \
-        "surviving candidates have no route into the remaining-questions batch"
 
 
 # --- batching -----------------------------------------------------------

@@ -37,13 +37,6 @@ def test_offer_merges_and_labels() -> None:
         "missing trivial-work suppression rule"
 
 
-def test_checklist_step_4_reworded() -> None:
-    """Checklist step 4 mentions the optional adhd pass."""
-    body = SKILL_PATH.read_text()
-    assert "optionally surface *additional* non-obvious areas via the `adhd` skill first" in body, \
-        "checklist step 4 not reworded for the adhd pass"
-
-
 def test_approaches_advisory_bullet_removed() -> None:
     """The old silent advisory bullet at the approaches step is gone."""
     body = SKILL_PATH.read_text()

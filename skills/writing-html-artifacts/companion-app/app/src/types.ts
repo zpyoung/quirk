@@ -42,6 +42,8 @@ export interface Question {
   type: 'single' | 'multi' | 'text'
   prompt: string
   header?: string
+  context?: string
+  why?: string
   recommended?: string
   options?: QuestionOption[]
   content_html?: string
@@ -114,6 +116,10 @@ export interface Decision {
   value: string
   status: 'confirmed' | 'assumed' | 'open'
   note?: string
+  kind?: 'decision' | 'term' | 'scenario' | 'unknown' | 'excluded' | 'deferred'
+  depends_on?: string[]
+  affects?: Invalidation[]
+  hold?: 'skipped' | 'inactive'
 }
 
 export interface Status {
@@ -159,6 +165,12 @@ export interface Draft {
   answers?: Record<string, AnswerState>
   comment?: string
   pick?: string
+  anchor?: string
+}
+
+export interface RoundResume {
+  from_step: string
+  discarded: string[]
 }
 
 export interface Snapshot {
@@ -172,6 +184,7 @@ export interface Snapshot {
   chat: ChatEntry[]
   threads: Thread[]
   draft?: Draft | null
+  resume?: RoundResume
   review_registered: boolean
   /** Present once SDD registered a run; the shell then serves the run view. */
   run?: RunView | null
@@ -183,13 +196,13 @@ export interface Boot {
 }
 
 export type SubmitPayload = Record<string, unknown>
-export type PostResult = 'ok' | 'superseded' | 'error'
+export type PostResult = 'ok' | 'superseded' | 'error' | 'too-large'
 
 export interface Actions {
   /** Posts a `submit` for the open step; the shell switches to waiting at once and reconciles on the next snapshot. */
   submit(payload: SubmitPayload): Promise<PostResult>
   /** Posts a non-submit event such as `continue`, `edit-request`, `edit-decision`, `chat` or `comment`; chat and comment carry no nonce. */
-  send(type: 'continue' | 'edit-request' | 'edit-decision' | 'chat' | 'comment', payload: Record<string, unknown>, withNonce?: boolean): Promise<PostResult>
+  send(type: 'continue' | 'edit-request' | 'edit-decision' | 'chat' | 'comment', payload: Record<string, unknown>, withNonce?: boolean): Promise<Exclude<PostResult, 'too-large'>>
   /** Saves the draft of step `stepId`; a `superseded` result means the step moved on and is not an error. */
   saveDraft(stepId: string, payload: Record<string, unknown>): Promise<PostResult>
 }

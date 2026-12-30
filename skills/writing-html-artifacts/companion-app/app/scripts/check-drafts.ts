@@ -1,9 +1,9 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { postEvent } from '../src/transport'
-import type { Actions, Draft, PostResult, Step } from '../src/types'
+import type { Actions, Draft, PostResult, Question, Step } from '../src/types'
 import { ApproachesView } from '../src/views/approaches'
-import { createDraftGate, draftKey, pickDraft, restorePick, retryDelay } from '../src/views/draft'
+import { createDraftGate, createRoundDrafts, draftKey, pickDraft, restorePick, retryDelay } from '../src/views/draft'
 import { HandOffView } from '../src/views/hand-off'
 
 const failures: string[] = []
@@ -56,6 +56,63 @@ const check = (ok: boolean, message: string) => {
   check(!gate.wants('s1', typed), 'a superseded draft is retried')
 }
 
+// Resume only the local edits whether the interrupt beat the debounce or rejected the POST.
+for (const interruptedPost of [false, true]) {
+  const questions: Question[] = ['kept', 'clear', 'discarded', 'changed', 'remote'].map((id) => ({ id, type: 'text', prompt: id }))
+  const gate = createDraftGate()
+  const rounds = createRoundDrafts()
+  const initial: Draft = { answers: { clear: { text: 'clear me' }, remote: { text: 'old' } }, comment: '' }
+  const typed: Draft = {
+    answers: { kept: { text: 'local' }, discarded: { text: 'do not use' }, changed: { text: 'wrong shape' }, remote: { text: 'old' } },
+    comment: 'local comment', anchor: 'kept',
+  }
+  gate.wants('old', initial)
+  rounds.remember('old', { questions, value: typed, bases: () => gate.bases('old', typed) })
+  if (interruptedPost) await gate.save('old', typed, async () => 'superseded')
+  const fresh: Draft = { answers: { kept: { skipped: true }, clear: { text: 'clear me' }, remote: { text: 'fresh' } }, anchor: 'remote' }
+  const next = questions.map((q): Question => q.id === 'changed' ? { ...q, type: 'single' } : q)
+  const resumed = rounds.resume({ from_step: 'old', discarded: ['discarded'] }, next, fresh)
+  check(draftKey(resumed) === draftKey({
+    answers: { kept: { text: 'local', skipped: true }, remote: { text: 'fresh' } }, comment: 'local comment', anchor: 'kept',
+  }), `resume ${interruptedPost ? 'after rejected POST' : 'before debounce'} did not merge only compatible local changes`)
+  check(rounds.resume({ from_step: 'other', discarded: [] }, next, fresh) === fresh, 'an unrelated round received local edits')
+  check(createDraftGate().wants('new', resumed, fresh), 'a resumed local edit is treated as already saved')
+}
+
+// Even after reverting to A, B can commit first; the queued correction must persist A.
+{
+  const gate = createDraftGate()
+  const a: Draft = { comment: 'A' }
+  const b: Draft = { comment: 'B' }
+  gate.wants('round', a)
+  const releases: (() => void)[] = []
+  let stored = a
+  const post = (_id: string, value: Draft) => new Promise<PostResult>((resolve) => releases.push(() => {
+    stored = value
+    resolve('ok')
+  }))
+  const write = gate.save('round', b, post)
+  check(gate.wants('round', a), 'draft A reports saved while B is in flight')
+  const correct = gate.save('round', a, post)
+  releases[0]()
+  await Promise.resolve()
+  check(stored === b && gate.wants('round', a), 'draft A reports saved before its corrective POST settles')
+  releases[1]()
+  await Promise.all([write, correct])
+  check(stored === a && !gate.wants('round', a), 'the corrective POST did not leave draft A saved')
+}
+
+// A rejected size is terminal for the unchanged body; typing a shorter draft can recover.
+{
+  const gate = createDraftGate()
+  const oversized: Draft = { answers: { q1: { text: 'oversized' } }, anchor: 'q1' }
+  gate.wants('s1', { comment: '' })
+  await gate.save('s1', oversized, async () => 'too-large')
+  check(!gate.wants('s1', { ...oversized }), 'an unchanged oversized draft is retried')
+  const scrolled = { ...oversized, anchor: 'q2' }
+  check(gate.rejected('s1', scrolled) && !gate.wants('s1', scrolled), 'scrolling clears or retries an oversized draft')
+  check(gate.wants('s1', { ...oversized, answers: { q1: { text: 'short' } } }), 'shortening an oversized draft does not allow recovery')
+}
 // saves for a step are serialized, so an older request can never reach the server after a newer one
 {
   const gate = createDraftGate()
@@ -93,7 +150,7 @@ const check = (ok: boolean, message: string) => {
   check(!gate.wants('s1', { comment: 'b' }), 'the latest draft is still pending after it was stored')
 }
 
-// while one save is in flight only the latest pending value is kept, and a value equal to the stored one is not posted
+// While one save is in flight only the latest pending value is kept.
 {
   const gate = createDraftGate()
   gate.wants('s1', { comment: '' })
@@ -113,10 +170,13 @@ const check = (ok: boolean, message: string) => {
   check((await Promise.all([first, ...rest])).every((r) => r === 'ok'), 'coalesced saves do not all report the final result')
 
   const again = gate.save('s1', { comment: 'd' }, post)
+  check(gate.wants('s1', { comment: 'c' }), 'reverting reports saved while an in-flight write can overwrite it')
   const back = gate.save('s1', { comment: 'c' }, post)
   releases[2]('error')
-  check((await Promise.all([again, back])).join() === 'ok,ok', 'a pending value equal to the stored one does not report ok')
-  check(arrivals.join() === 'a,c,d', `a pending value equal to the stored one was posted: ${arrivals.join()}`)
+  await settle()
+  check(arrivals.join() === 'a,c,d,c', `a failed response did not trigger a corrective save: ${arrivals.join()}`)
+  releases[3]?.('ok')
+  check((await Promise.all([again, back])).join() === 'ok,ok', 'the queued save did not report ok')
 }
 
 // a failed in-flight save lets the newer value post; a failure with nothing newer stays an error; a 409 drops the pending value
@@ -235,12 +295,20 @@ check(checkedIds(viewHandOff(handOff, { pick: 'stop' })).join() === 'stop', 'the
   }) as typeof fetch
   try {
     const boot = { token: 'tok', session: 's' }
+    const oversized = { answers: { q: { text: '🌿'.repeat((2 << 20) / 4) } } }
+    check((await postEvent(boot, 'draft', oversized, { step: 'step-9' })) === 'too-large' && sent.length === 0,
+      'an oversized encoded draft reaches fetch')
+    check((await postEvent(boot, 'submit', oversized, { nonce: 'n1' })) === 'too-large' && sent.length === 0,
+      'an oversized encoded submit reaches fetch')
     check((await postEvent(boot, 'draft', { comment: 'x' }, { step: 'step-9' })) === 'ok', 'a saved draft is not ok')
     check(sent[0]?.body.step === 'step-9' && !('nonce' in (sent[0]?.body ?? {})), 'the draft body does not carry the step id')
+    status = 413
+    check((await postEvent(boot, 'draft', { comment: 'x' }, { step: 'step-9' })) === 'too-large', 'a 413 draft is not reported as too large')
+    check((await postEvent(boot, 'submit', {}, { nonce: 'n1' })) === 'too-large', 'a 413 submit is not reported as too large')
     status = 409
     check((await postEvent(boot, 'draft', { comment: 'x' }, { step: 'step-9' })) === 'superseded', 'a 409 draft is not reported as superseded')
     await postEvent(boot, 'submit', { pick: 'one' }, { nonce: 'n1' })
-    check(sent[2]?.body.nonce === 'n1' && !('step' in (sent[2]?.body ?? {})), 'a submit body does not carry just the nonce')
+    check(sent.at(-1)?.body.nonce === 'n1' && !('step' in (sent.at(-1)?.body ?? {})), 'a submit body does not carry just the nonce')
   } finally {
     globalThis.fetch = realFetch
   }

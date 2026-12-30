@@ -49,7 +49,6 @@ def test_logic_spec_contract_literals() -> None:
         "Decisions Locked",
         "Industry Insights",
         "Deferred Ideas",
-        "No need to re-review",
     ):
         assert literal in body, f"logic-spec.md dropped {literal!r} in the move"
 

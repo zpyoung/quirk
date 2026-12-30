@@ -6,6 +6,7 @@ export const POLL_MS = 1000
 export const BACKOFF_CAP_MS = 5000
 export const FAILURES_BEFORE_PAUSE = 3
 const POST_RETRIES = 3
+const MAX_EVENT_BYTES = 2 * 1024 * 1024
 
 /** Posts one event, retrying network errors with the same client_id so the server can dedupe. */
 export async function postEvent(
@@ -21,6 +22,10 @@ export async function postEvent(
     ...(scope.step ? { step: scope.step } : {}),
     payload,
   })
+  // UTF-8 uses between one and three bytes per UTF-16 code unit. Measure only the ambiguous range.
+  if (body.length > MAX_EVENT_BYTES || (body.length * 3 > MAX_EVENT_BYTES && new Blob([body]).size > MAX_EVENT_BYTES)) {
+    return 'too-large'
+  }
   for (let attempt = 0; attempt <= POST_RETRIES; attempt += 1) {
     try {
       const response = await fetch('/_quirk/app/event', {
@@ -29,6 +34,7 @@ export async function postEvent(
         body,
       })
       if (response.status === 409) return 'superseded'
+      if (response.status === 413 && (type === 'draft' || type === 'submit')) return 'too-large'
       return response.ok ? 'ok' : 'error'
     } catch {
       if (attempt === POST_RETRIES) return 'error'

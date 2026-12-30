@@ -1,4 +1,4 @@
-import type { Draft, PostResult } from '../types'
+import type { AnswerState, Draft, PostResult, Question, RoundResume } from '../types'
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical)
@@ -20,13 +20,16 @@ export function draftKey(value: Draft): string {
 
 export interface DraftGate {
   /**
-   * Whether `value` still needs saving for `stepId`. The first value seen for a step is the restored state
-   * and is never saved; after that only content that differs from the last one the server settled is.
+   * Whether `value` still needs saving for `stepId`. Unless provided, the first value is the server baseline.
+   * An outstanding POST keeps the status pending even if the form returns to its last saved value.
    */
-  wants(stepId: string, value: Draft): boolean
+  wants(stepId: string, value: Draft, initial?: Draft): boolean
+  rejected(stepId: string, value: Draft): boolean
+  saving(stepId: string): boolean
+  bases(stepId: string, value: Draft): readonly Draft[]
   /**
-   * Saves `value` through `post` and records it as settled only when the server took it (`ok`) or the step
-   * had already moved on (`superseded`, which retrying cannot fix). An `error` leaves the draft pending, so
+   * Saves `value` through `post` and updates the baseline only when the server takes it (`ok`). A
+   * `superseded` response stops retries without forgetting the local edit. An `error` leaves the draft pending, so
    * `wants` stays true for it until a later save succeeds.
    *
    * Saves for one step never overlap: while one is in flight a newer `save` only replaces the single pending
@@ -44,27 +47,66 @@ interface Pending {
   waiters: ((result: PostResult) => void)[]
 }
 
+type Flight = { active: Draft; pending: Pending | null }
+
+function sameSelection(a: string[] | undefined, b: string[] | undefined) {
+  return a === b || Boolean(a && b && a.length === b.length && a.every((id, i) => id === b[i]))
+}
+
+function sameContent(a: Draft, b: Draft) {
+  if (a.comment !== b.comment || a.pick !== b.pick) return false
+  if (a.answers === b.answers) return true
+  if (!a.answers || !b.answers || Object.keys(a.answers).length !== Object.keys(b.answers).length) return false
+  for (const id of Object.keys(a.answers)) {
+    const left = a.answers[id]
+    const right = b.answers[id]
+    if (!right || left.text !== right.text || left.other !== right.other || left.skipped !== right.skipped ||
+        !sameSelection(left.selected, right.selected)) return false
+  }
+  return true
+}
+
+function sameDraft(a: Draft, b: Draft) {
+  return a.anchor === b.anchor && sameContent(a, b)
+}
+
 export function createDraftGate(): DraftGate {
   let stepId: string | null = null
-  let last: string | null = null
-  const inFlight = new Map<string, { pending: Pending | null }>()
+  let last: Draft = {}
+  let oversized: Draft | null = null
+  // A failed response can hide a committed write. Correct it even when returning to `last`.
+  let unconfirmed: Draft | null = null
+  let superseded = false
+  const inFlight = new Map<string, Flight>()
 
-  async function drain(id: string, flight: { pending: Pending | null }, first: { value: Draft; post: DraftPost }): Promise<PostResult> {
+  async function drain(id: string, flight: Flight, first: { value: Draft; post: DraftPost }): Promise<PostResult> {
     const waiters: ((result: PostResult) => void)[] = []
     let result: PostResult = 'error'
     try {
       let current = first
       for (;;) {
+        flight.active = current.value
         result = await current.post(id, current.value)
-        // a save for a step the form left is moot
-        if (result !== 'error' && id === stepId) last = draftKey(current.value)
+        if (id === stepId) {
+          if (result === 'too-large') oversized = current.value
+          if ((result === 'error' || result === 'superseded') && (!unconfirmed || !sameDraft(last, current.value))) {
+            unconfirmed = current.value
+          }
+          if (result === 'superseded') superseded = true
+          if (result === 'ok') {
+            last = current.value
+            oversized = null
+            unconfirmed = null
+          }
+        }
         const next = flight.pending
         flight.pending = null
         if (!next) break
         waiters.push(...next.waiters)
         if (result === 'superseded' || id !== stepId) break
-        if (draftKey(next.value) === last) {
-          result = 'ok'
+        const settled = !unconfirmed && sameDraft(last, next.value)
+        if (settled || (oversized && sameContent(oversized, next.value))) {
+          result = settled ? 'ok' : 'too-large'
           break
         }
         current = next
@@ -79,18 +121,35 @@ export function createDraftGate(): DraftGate {
   }
 
   return {
-    wants(id, value) {
+    wants(id, value, initial = value) {
       if (id !== stepId) {
         stepId = id
-        last = draftKey(value)
-        return false
+        last = initial
+        oversized = null
+        unconfirmed = null
+        superseded = false
       }
-      return draftKey(value) !== last
+      return !superseded && !(oversized && sameContent(oversized, value)) &&
+        (inFlight.has(id) || unconfirmed !== null || !sameDraft(last, value))
+    },
+    rejected(id, value) {
+      return id === stepId && oversized !== null && sameContent(oversized, value)
+    },
+    saving(id) {
+      return inFlight.has(id)
+    },
+    bases(id, value) {
+      if (id !== stepId) return []
+      const active = inFlight.get(id)?.active
+      if (active && unconfirmed) return [last, active, unconfirmed]
+      const unsettled = active ?? unconfirmed
+      if (unsettled) return [last, unsettled]
+      return sameDraft(last, value) ? [] : [last]
     },
     save(id, value, post) {
       const flight = inFlight.get(id)
       if (!flight) {
-        const started = { pending: null as Pending | null }
+        const started: Flight = { active: value, pending: null }
         inFlight.set(id, started)
         return drain(id, started, { value, post })
       }
@@ -98,6 +157,69 @@ export function createDraftGate(): DraftGate {
         const waiters = flight.pending ? [...flight.pending.waiters, resolve] : [resolve]
         flight.pending = { value, post, waiters }
       })
+    },
+  }
+}
+
+interface PendingRound {
+  questions: readonly Question[]
+  value: Draft
+  bases(): readonly Draft[]
+}
+
+function sameShape(a: Question, b: Question) {
+  return a.type === b.type && (a.options?.length ?? 0) === (b.options?.length ?? 0) &&
+    (a.options ?? []).every(({ id }) => b.options?.some((option) => option.id === id))
+}
+
+/** Holds unsaved question edits only in this tab, until the server names the source of a resumed round. */
+export function createRoundDrafts() {
+  const rounds = new Map<string, PendingRound>()
+  return {
+    remember(id: string, pending: PendingRound) {
+      if (pending.bases().length) rounds.set(id, pending)
+      else rounds.delete(id)
+    },
+    forget(id: string) {
+      rounds.delete(id)
+    },
+    resume(resume: RoundResume, questions: readonly Question[], saved: Draft): Draft {
+      const pending = rounds.get(resume.from_step)
+      if (!pending) return saved
+      const bases = pending.bases()
+      if (!bases.length) return saved
+
+      const old = new Map(pending.questions.map((q) => [q.id, q]))
+      const discarded = new Set(resume.discarded)
+      const value = pending.value
+      const answers = { ...saved.answers }
+      for (const question of questions) {
+        const id = question.id
+        const prior = old.get(id)
+        if (!prior || discarded.has(id) || !sameShape(prior, question)) continue
+        const answer = value.answers?.[id]
+        const priorAnswers = bases.map((base) => base.answers?.[id])
+        const server = answers[id]
+        const merged: AnswerState = {}
+        const skipped = priorAnswers.some((base) => base?.skipped !== answer?.skipped) ? answer?.skipped : server?.skipped
+        if (skipped) merged.skipped = skipped
+        if (question.type === 'text') {
+          const text = priorAnswers.some((base) => base?.text !== answer?.text) ? answer?.text : server?.text
+          if (text) merged.text = text
+        } else {
+          // A selection and Other are one field: either may clear the other in a single-choice question.
+          const choice = priorAnswers.some((base) => base?.other !== answer?.other ||
+            !sameSelection(base?.selected, answer?.selected)) ? answer : server
+          if (choice?.other) merged.other = choice.other
+          if (choice?.selected?.length) merged.selected = choice.selected
+        }
+        if (Object.keys(merged).length) answers[id] = merged
+        else delete answers[id]
+      }
+      const comment = bases.some((base) => base.comment !== value.comment) ? value.comment : saved.comment
+      const anchor = value.anchor && questions.some((q) => q.id === value.anchor) &&
+        bases.some((base) => base.anchor !== value.anchor) ? value.anchor : saved.anchor
+      return { answers, comment, anchor }
     },
   }
 }

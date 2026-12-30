@@ -151,14 +151,15 @@ def _option(raw: dict, path: str) -> dict:
 
 
 def _question(raw: dict, path: str) -> dict:
-    _check_keys(raw, {"id", "type", "prompt", "header", "recommended", "options", "content_html", "diagram"}, path)
+    _check_keys(raw, {"id", "type", "prompt", "header", "context", "why", "recommended", "options",
+                      "content_html", "diagram"}, path)
     out = {"id": _id(raw, "id", path)}
     qtype = _required(raw, "type", path)
     if qtype not in QUESTION_TYPES:
         raise _fail(_join(path, "type"), f"must be one of {', '.join(QUESTION_TYPES)}")
     out["type"] = qtype
     out["prompt"] = _string(raw, "prompt", path)
-    for key in ("header", "content_html"):
+    for key in ("header", "context", "why", "content_html"):
         _optional_string(raw, key, path, out)
     _mermaid(raw, path, out, "content_html")
     if qtype == "text":
@@ -251,7 +252,7 @@ def _choice(raw: dict, path: str) -> dict:
 
 
 def _questions(raw: dict) -> dict:
-    return {"questions": _items(raw, "questions", "", _question, 1, 4)}
+    return {"questions": _items(raw, "questions", "", _question, 1, None)}
 
 
 def _approaches(raw: dict) -> dict:

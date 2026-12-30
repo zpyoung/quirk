@@ -7,7 +7,7 @@ description: "You MUST use this before any creative work - creating features, bu
 
 Help turn ideas into fully formed designs and specs through natural collaborative dialogue.
 
-Start by understanding the current project context, then ask focused questions — batched, in small groups — to refine the idea. Once you understand what you're building, present the design and get user approval.
+Establish the destination and exclusions, then explore every live design branch in rounds. Ask everything the user can answer now; keep conditional follow-ups behind their prerequisites. Present the resulting design and get user approval.
 
 A brainstorm is **companion-first**: it runs from kickoff to hand-off inside one browser tab (the visual companion's app mode). The terminal is where the user types the command, where they can still override, and where the skill falls back. See [Start the companion](#start-the-companion).
 
@@ -26,15 +26,15 @@ You MUST create a task for each of these items and complete them in order:
 1. **Explore project context** — check files, docs, recent commits
 2. **Detect domain + dispatch context research** — classify the work (Visual / API / CLI / Docs / Organization / Data / Integration) and spawn parallel research agents for domain patterns and anti-patterns. See [Research Agents](#research-agents).
 3. **Start the companion** — unless the user passed `--terminal`, start the app-mode companion and print its URL; if it can't start, say why once and use the [Terminal flow](#terminal-flow). See [Start the companion](#start-the-companion).
-4. **Resolve gray areas** — optionally surface *additional* non-obvious areas via the `adhd` skill first (see [Gray Areas](#gray-areas) → Step 0), then put the standard domain-specific areas — plus any adhd additions — on screen (multi-select), then drill into each selected area with batched clarifying questions.
-5. **Ask remaining clarifying questions** — batched on screen (≤4 per step), for anything not covered by gray-area resolution (purpose, constraints, success criteria)
-6. **Essential-coverage check** — diff what is established against the six Essential items (see [essential-coverage.md](references/essential-coverage.md)); ask any gaps before proposing approaches. Only past this gate may the user fast-track what remains.
+4. **Set direction and discover branches** — establish the destination and explicit exclusions; use repo facts, research, the [gray-area catalog](#gray-areas), and optional `adhd` discovery to find candidate questions. Topic preferences order exploration; they do not exclude topics. [Share a decision map](visual-companion.md#sharing-selected-decisions) only on opt-in.
+5. **Run discovery rounds** — follow the [ready-round protocol](references/frontier.md). Ask the full ready set across topics; persist answers, holds, dependencies and new branches after each submit.
+6. **Confirm discovery coverage** — complete the [Essential six](references/essential-coverage.md), settle all in-scope behavior and unknowns, and get confirmation of the recap. Only after the six may the user initiate a fast-track for stated defaults.
 7. **Dispatch option-validation research** (when proposing approaches) — one research agent per candidate option, in parallel
 8. **Propose 2-3 approaches** — side by side on screen, with trade-offs, citing research findings, your recommendation
 9. **Run the UX review (UI work only)** — after the approach pick and before design sections, default to actual project stories in an isolated local copy when Storybook is available; offer offline sketch or Skip throughout. Ask before setup if needed. Follow the [Storybook operational reference](references/storybook.md) or the separate [offline mock loop](references/ux-review.md). At detection, record a `ux-review` decision via `decide` so the rail gains the stage. Other work skips it.
 10. **Present design** — one section per screen (short ones may share), get user approval on each before the next
 11. **Write logic spec** — follow **quirk:writing-specs**: ask once, on screen, whether to use markdown (the default) or interactive; use [logic-spec.md](../writing-specs/logic-spec.md) for markdown or [interactive-logic-spec.md](../writing-specs/interactive-logic-spec.md) for interactive.
-12. **User reviews written spec** — on screen, the rubric's review gate; for an interactive spec, the gate is the page's final (stage-2) sign-off; do not proceed until the user approves
+12. **User reviews written spec** — stage under the session using the final slug; publish and commit only after Markdown Sign off or the interactive page's signed stage-2 export.
 13. **Transition to implementation** — the user picks the execution skill on screen (quirk:subagent-driven-development, recommended; or quirk:executing-plans); invoke it, and it authors a tech spec when warranted (**quirk:writing-specs** → `tech-spec.md`), then plans in context, then executes
 
 ## Process Flow
@@ -44,9 +44,9 @@ digraph brainstorming {
     "Explore project context" [shape=box];
     "Detect domain +\ndispatch context research" [shape=box];
     "Start the companion\n(--terminal or failure → terminal flow)" [shape=box];
-    "Resolve gray areas\n(multiSelect → drill-in)" [shape=box];
-    "Ask remaining\nclarifying questions" [shape=box];
-    "Essential-coverage\ncheck" [shape=diamond];
+    "Establish destination and exclusions" [shape=box];
+    "Ask the full ready round" [shape=box];
+    "Essential-coverage\ncheck and recap" [shape=diamond];
     "Dispatch option-validation\nresearch (parallel)" [shape=box];
     "Propose 2-3 approaches" [shape=box];
     "UI work?" [shape=diamond];
@@ -59,11 +59,11 @@ digraph brainstorming {
 
     "Explore project context" -> "Detect domain +\ndispatch context research";
     "Detect domain +\ndispatch context research" -> "Start the companion\n(--terminal or failure → terminal flow)";
-    "Start the companion\n(--terminal or failure → terminal flow)" -> "Resolve gray areas\n(multiSelect → drill-in)";
-    "Resolve gray areas\n(multiSelect → drill-in)" -> "Ask remaining\nclarifying questions";
-    "Ask remaining\nclarifying questions" -> "Essential-coverage\ncheck";
-    "Essential-coverage\ncheck" -> "Ask remaining\nclarifying questions" [label="gaps remain"];
-    "Essential-coverage\ncheck" -> "Dispatch option-validation\nresearch (parallel)" [label="all six covered"];
+    "Start the companion\n(--terminal or failure → terminal flow)" -> "Establish destination and exclusions";
+    "Establish destination and exclusions" -> "Ask the full ready round";
+    "Ask the full ready round" -> "Essential-coverage\ncheck and recap";
+    "Essential-coverage\ncheck and recap" -> "Ask the full ready round" [label="resolve blockers or pause"];
+    "Essential-coverage\ncheck and recap" -> "Dispatch option-validation\nresearch (parallel)" [label="coverage and recap confirmed"];
     "Dispatch option-validation\nresearch (parallel)" -> "Propose 2-3 approaches";
     "Propose 2-3 approaches" -> "UI work?";
     "UI work?" -> "Run the UX review\n(project stories or offline mock)" [label="yes"];
@@ -92,13 +92,13 @@ Inside a companion brainstorm:
 
 - **The companion replaces orca ask and `AskUserQuestion`.** Your whole voice goes to the chat with `say`, and the terminal stays quiet. Typed terminal input wins: echo it with `say --from user` and update the step.
 - **Each wait is a loop.** Send a `step`, run `next` in the background with a long `--timeout`, and act on its events. Set `status` (a plain activity line; `--interruptible` during research) while you work, and refresh `decide` after each answered step.
-- **Question batches:** up to ~4 related questions per step, one submit. The recommended option is labeled and first, never preselected. Every choice has an Other box, text-only questions are fine, and a skip is logged as open and re-asked only if something depends on it. A question may carry its own mockup or diagram.
+- **Question rounds:** one scrollable step across topics, one submit. Explain each design question's situation and stakes. Keep the recommended option first and unselected; preserve Other, text and Skip. A skip stays open with a hold, not an answer.
 - **Research waits.** On a `continue` event ("Continue without the rest"), stop the outstanding researchers, proceed with what returned, and mark their options "(research pending)" in the spec's Industry Insights.
 - **Approaches:** one `approaches` step with 2-3 cards side by side, one recommended, each citing its research.
 - **UX review (UI work only):** after the approach pick, route through [Storybook review](references/storybook.md) for trusted web projects (inspect, consent, isolate, capture, `storybook` registration and `storybook-review` step). Keep offline/Skip available; use [ux-review.md](references/ux-review.md) only for the neutral offline sketch path. The next design section waits for review completion or Skip; an offline verdict switches paths, not exact approval.
 - **Design:** one `design-section` step per section (short ones may share, up to 3), answered Looks right or Needs changes plus a comment. A revision sets `changed` to highlight the passages and say what changed. The next section follows only after Looks right.
 - **Spec:** ask the format as a question on screen. Markdown goes in a `spec-review` step, where Sign off is the review gate's approval and per-section comments get a `reply`. Interactive registers the page with `review`, sends a `spec-review` interactive step, and reads exports from `review-export` events.
-- **Edits.** A rail Change or a chat request arrives as an `edit-request`. Send an `edit-card` listing what it invalidates and apply it only on an `edit-decision` confirm, then update `decide`. Never change a decision from chat without that card.
+- **Edits.** Use the [edit and draft recovery protocol](visual-companion.md#chat-and-threads) for a rail Change or chat edit; only the user-confirmed change can invalidate answers.
 - **Chat and comments.** Answer chat questions with `say` and leave the current step as it is. Answer each comment with `reply` in its thread, and mark it addressed when a revision covers it.
 - **Show options, don't just describe them.** When options differ in anything the user could see or feel, every option gets a `preview_html`: a mockup for layouts, densities and states, motion for behavior over time, and an interactive element when the difference is in how it feels to use. Use the writing-html-artifacts kit (`q-flow`, `q-schema`, `q-sequence`, `q-chart`, Mermaid `diagram` for state charts) wherever a picture explains the structure better. Text-only options are for choices with nothing to see, such as a policy or a default. [visual-companion.md](visual-companion.md#showing-options) has the mechanics.
 - **Hand-off.** A `hand-off` step picks the execution skill, then a `done` step follows. If the pick is quirk:subagent-driven-development, the `done` message is "Starting SDD in this tab", do not run `stop`, and hand SDD the session path. Any other pick keeps done, then `stop` the companion.
@@ -142,7 +142,7 @@ date +%Y
 ### Result Integration
 
 From each agent response, extract: **Key Findings** (distilled bullets that change a decision) and **Sources** (URLs/refs for traceability). Feed these into:
-- **Candidate questions** — every finding implying a decision becomes a *candidate question*. The altitude test filters it; the Essential tier only classifies the survivors. A survivor that belongs to a selected gray area is asked in that area's drill-in; every other survivor goes into the remaining-questions batch. Research raises question *quality*, never question *count*.
+- **Candidate questions** — screen findings for observable consequences. Record precise questions even if blocked, then ask them when ready. A topic need not be selected to surface a live question.
 - The option proposals (cite findings in pros/cons)
 - The logic spec's "Industry Insights" section
 
@@ -155,7 +155,7 @@ From each agent response, extract: **Key Findings** (distilled bullets that chan
 
 ## Gray Areas
 
-A **gray area** is a domain-specific decision space where the request is ambiguous and multiple defensible answers exist. Resolving gray areas up front — in batched, multi-select form — is faster and clearer than discovering them mid-design.
+A **gray area** is an area where the request leaves several defensible outcomes. Use the catalog as a starting point, not a completeness checklist.
 
 ### Domain Detection
 
@@ -227,42 +227,27 @@ adhd is **purely additive**: it appends extra candidate areas on top of the stan
 
 ### Step 1 — Surface gray areas (multi-select)
 
-Send a `multi` question. Each option is a domain-specific area with a description that explains *why* it's ambiguous: 3–4 standard-set areas, verbatim. The adhd areas, when adhd ran, go in their own question ("adhd also surfaced these less-obvious areas — clarify any of them too?", header "adhd areas", arriving in the next batch on screen), never appended to the standard list, so the standard question is unchanged. A question holds at most 4 options, which is the other reason they need their own. Selecting nothing in the adhd question is a valid answer — the standard areas still proceed to drill-in.
+Send a `multi` topic-priority prompt with 3–4 relevant catalog areas and why each is ambiguous. Give adhd areas their own prompt, never altering the catalog choices. If the user selects no adhd areas, continue with the standard priorities.
 
 Two cases need a different shape:
 
 - **Exactly one adhd area survives.** Do *not* pad a multi-select list with "None of these" — the user could check it *and* the area, which is contradictory. Make it a `single` question with two mutually exclusive options: `adhd: [area name]` and "Skip it".
 - **No adhd area survives.** Send the standard question alone and say in the chat that adhd found nothing beyond the catalog.
 
-Drill-in (Step 2) treats selections from both questions identically — one area at a time, in the order they were presented.
+Selections prioritize topics in the same ready round; unselected topics stay in scope unless the user explicitly excludes them.
 
-### Step 2 — Drill-in per selected area (3–7 questions, batched)
+### Step 2 — Ask the ready round
 
-For each selected gray area, generate 3–7 focused questions that progress from **foundational** (core behavior) to **edge-case** (errors, empties, limits) — screened candidate questions that belong to the area first, then your own. Send up to 4 questions per `questions` step (2 steps if an area needs 5–7).
+Use [the frontier protocol and worked card](references/frontier.md): group by `header`, order by impact and forking power, ask all ready questions, and keep dependent questions blocked until their answers matter.
 
-Per-question rules:
-- `single` choice per question
-- 2–4 concrete options, with the **recommended option first** and `(Recommended)` appended to its label (on screen, set `recommended` and the shell adds the tag)
-- `description` ≥ 1 sentence explaining implications and trade-offs
-- `header` is a short category label (e.g., "Layout", "Auth", "Errors")
-- **Order by forking power**: ask first whatever answer eliminates the most downstream options, then progress foundational → edge-case
-- Process **one area at a time** — don't interleave; show a mini-recap of locked decisions after each area before moving on.
-
-Example — Visual / "Layout style" (5 questions):
-1. Primary layout pattern? (cards / list / grid)
-2. Responsive behavior? (stack / hide columns / scroll)
-3. Information density? (compact / comfortable / spacious)
-4. Content priority in each item? (title-first / media-first / action-first)
-5. Empty state? (illustration / CTA / placeholder skeleton)
-
-### Checkpoint Rules (apply to all gray-area questions)
+### Checkpoint Rules (apply to all design questions)
 
 - **No delegation options**: never offer "You decide", "Whatever you think". If the user says "you decide", pick the recommended option, explain why, and confirm on screen.
 - **Concrete labels**: name options by what they ARE ("Card layout", "JSON responses") — not "Option A".
-- **Recommended option first**, with `(Recommended)` appended.
-- **Delegation vs election**: the skill **may never offer to decide** — no "You decide" option, ever. But the user may always **elect to accept stated defaults** ("go with your recommendations"). That is their call, not an option you offered; log each resulting decision as `assumed — fast-tracked`. **Scope decides which rule fires:** "you decide" on *one* question takes the confirm path above; "go with your recommendations" for *everything remaining* is the fast-track, legal only once the six are covered. See [essential-coverage.md](references/essential-coverage.md).
+- **Recommended option first**. Set `recommended` in companion JSON so the shell adds the tag; label it in terminal prompts.
+- **Delegation vs election**: the skill **may never offer to decide**. The user may **elect to accept stated defaults** for the remaining questions only after the six are covered. **Scope decides which rule fires:** "you decide" on *one* question takes the confirm path above; waiving further questions uses the [fast-track gate](references/essential-coverage.md).
 
-### Scope Creep Guard (active during gray-area drill-in)
+### Scope Creep Guard
 
 Watch for "also add", "we should also", "what about adding", "could we also", "it would be nice if". When detected:
 1. Capture the idea in a running **Deferred Ideas** list (carried into the logic spec).
@@ -277,11 +262,8 @@ Watch for "also add", "we should also", "what about adding", "could we also", "i
 - Before asking detailed questions, assess scope: if the request describes multiple independent subsystems (e.g., "build a platform with chat, file storage, billing, and analytics"), flag this immediately. Don't spend questions refining details of a project that needs to be decomposed first.
 - If the project is too large for a single spec, help the user decompose into sub-projects: what are the independent pieces, how do they relate, what order should they be built? Then brainstorm the first sub-project through the normal design flow. Each sub-project gets its own spec → plan → implementation cycle.
 - Classify the domain (Visual / API / CLI / Docs / Organization / Data / Integration). Dispatch the **Phase A research swarm** in parallel (see [Research Agents](#research-agents)) so findings are ready by the time you ask clarifying questions. Skip the swarm only if the work is truly trivial or you've already researched this domain in-session.
-- After research returns and the companion has started, run the **gray-areas resolution** (see [Gray Areas](#gray-areas)) to batch-resolve domain ambiguity before the remaining questions.
-- Then ask any remaining clarifying questions — including screened candidates that belong to no selected area — batched on screen (≤4 per step) and ordered most-forking-first, as in the drill-in
-- Prefer multiple choice questions when possible, but open-ended is fine too
-- Keep batches small — about four per step; split a topic needing more into a second step
-- Focus on understanding: purpose, constraints, success criteria
+- Establish direction before detailed questions. Look up facts rather than asking the user to supply them. Where known behavior conflicts with the request, show both and ask which outcome should change.
+- Use the [ready-round protocol](references/frontier.md) until the recap is confirmed. An approach or mock that exposes a material gap reopens discovery before design approval. Return to any affected review with the new answers; preserve unrelated approvals.
 
 **Exploring approaches:**
 
@@ -294,7 +276,7 @@ Watch for "also add", "we should also", "what about adding", "could we also", "i
 **Running the UX review (UI work only):**
 
 - Right after the approach pick, use [Storybook review](references/storybook.md) by default when locally available, with the actual shell and named sample states in an isolated copy. Ask before missing setup, and keep offline or Skip available. The separate [offline loop](references/ux-review.md) retains its neutral mock rules. Reply to every pin and retry with fresh immutable revisions; the rounds have no cap.
-- Design sections then cite screens by name instead of re-describing layouts. Pins carried as open questions are listed in the first design section that touches them.
+- Design sections cite screens by name. Material gaps from pins go back to discovery and affect only the relevant mock states and design sections.
 
 **Presenting the design:**
 
@@ -335,10 +317,9 @@ Do not proceed past the rubric's user review gate until the user approves.
 
 ## Key Principles
 
-- **Batch questions, don't drip them** — up to 4 per screen, one *area* at a time. A batch lets the user see how the questions relate to each other; dripping them serially hides it.
+- **Ask everything ready together** — keep conditional questions for the next round. Do not turn a skipped prerequisite into implicit consent.
 - **Multiple choice preferred** - Easier to answer than open-ended when possible
 - **Research in parallel, never sequentially** - Same-phase agents ship in a single message
-- **Resolve gray areas before open dialogue** - Multi-select up front, drill into each selected area, then batch the remaining open questions
 - **YAGNI ruthlessly** - Remove unnecessary features from all designs
 - **Explore alternatives** - Always propose 2-3 approaches before settling
 - **Incremental validation** - Present design, get approval before moving on
@@ -346,7 +327,9 @@ Do not proceed past the rubric's user review gate until the user approves.
 
 ## Terminal flow
 
-The shape used by `--terminal` and the fallback. Everything above applies, except that questions go through `orca ask` when it is available (see the `orca-ask` skill) and otherwise `AskUserQuestion`, up to 4 per call, one area at a time. There is no companion, so approaches, design sections and the spec review are conversational and the execution pick is a question. The labels are the same ones used on screen. For UI work the UX review runs as well. Without a reachable companion use the [offline terminal loop](references/ux-review.md#terminal-flow): register with `mock`, run `mock-export`, print `mock.html`, and ask Looks right, Needs changes or Skip review. This grants no exact Storybook approval. If the user requests a separate reachable local companion, use the same [Storybook protocol](references/storybook.md), including setup consent and frozen approval; never turn an unavailable UI into a pass.
+The same discovery and approval gates apply in `--terminal` and fallback. Present the whole ready round across topics through `orca ask` (see the `orca-ask` skill) or `AskUserQuestion`; split it only to fit the actual tool limits. Keep the original ready set until the round ends; do not insert dependent questions mid-round. Use the same context, stakes, concrete options and skip/hold rules. Persist decisions through `decide`, which works without a server. Present approaches and design sections conversationally and ask the execution pick after final spec sign-off. Review staged Markdown conversationally; interactive specs use their local two-stage page.
+
+For UI work without a reachable companion, use the [offline terminal loop](references/ux-review.md#terminal-flow). This grants no exact Storybook approval. If the user requests a separate reachable local companion, follow the [Storybook protocol](references/storybook.md), including setup consent and frozen approval; never turn an unavailable UI into a pass.
 
 The adhd offer, its own call (skipped on truly trivial work):
 
@@ -368,7 +351,7 @@ The gray-area pick. When adhd ran, send both questions in the **same call**, bec
 ```
 AskUserQuestion:
   questions:
-    - question: "Which of these areas should we clarify before designing?"
+    - question: "Which of these areas should we clarify first?"
       header: "Gray areas"
       multiSelect: true
       options:
@@ -384,4 +367,4 @@ AskUserQuestion:
         # ... 2–4 total
 ```
 
-For exactly one surviving adhd area, make that question `multiSelect: false` with `adhd: [area name]` and "Skip it". Drill-in questions use `multiSelect: false`, 2–4 options, and the recommended option first.
+For exactly one surviving adhd area, make that question `multiSelect: false` with `adhd: [area name]` and "Skip it". A single-choice design question uses 2–4 options, with the recommendation first and no preselection.

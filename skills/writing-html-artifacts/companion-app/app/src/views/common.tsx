@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@astryxdesign/core/Button'
 import { AgentHtml, Md, blockKey } from '../blocks'
 import type { Actions, Draft, Step, Thread } from '../types'
@@ -38,15 +38,22 @@ export function StepFrame({ step, changed, children }: { step: Step; changed: Se
 }
 
 /**
- * Saves the draft of step `stepId` 500 ms after its content last changed. The first render is the restored
- * state and saves nothing, and a value equal in content to the last one the server took is never saved again,
- * so a new snapshot that merely rebuilds the same form does not loop. A save that fails stays pending and is
- * retried with a growing wait, and at once when the snapshot feed recovers.
+ * Debounces draft saves and waits for each POST before scheduling the latest value. An explicit `initial`
+ * is the server's baseline when the form started with local edits carried over from an interrupted step.
+ * Failed saves are retried with a growing wait, reset when the snapshot feed recovers.
  */
-export function useDraftSync(stepId: string, value: Draft, actions: Actions): void {
-  const gate = useRef(createDraftGate())
+export function useDraftSync(
+  stepId: string, value: Draft, actions: Actions, initial?: Draft,
+  remember?: (value: Draft, bases: () => readonly Draft[]) => void,
+): 'saved' | 'unsaved' | 'offline' | 'too-large' | 'interrupted' {
+  const [gate] = useState(createDraftGate)
   const failures = useRef(0)
   const [attempt, setAttempt] = useState(0)
+  const pending = gate.wants(stepId, value, initial)
+
+  useLayoutEffect(() => {
+    remember?.(value, () => gate.bases(stepId, value))
+  })
 
   useEffect(
     () =>
@@ -57,21 +64,25 @@ export function useDraftSync(stepId: string, value: Draft, actions: Actions): vo
     [],
   )
 
-  useEffect(() => {
-    if (!gate.current.wants(stepId, value)) {
+  useLayoutEffect(() => {
+    if (!pending) {
       failures.current = 0
       return undefined
     }
+    if (gate.saving(stepId)) return undefined
     const wait = failures.current === 0 ? 500 : retryDelay(failures.current)
     const timer = setTimeout(() => {
-      void gate.current.save(stepId, value, (id, draft) => actions.saveDraft(id, draft as Record<string, unknown>)).then((result) => {
+      void gate.save(stepId, value, (id, draft) => actions.saveDraft(id, draft as Record<string, unknown>)).then((result) => {
         failures.current = result === 'error' ? failures.current + 1 : 0
         // re-evaluate against what the server now holds: an edit made while this save was in flight may differ from it
         setAttempt((n) => n + 1)
       })
     }, wait)
     return () => clearTimeout(timer)
-  }, [stepId, value, actions, attempt])
+  }, [stepId, value, actions, attempt, gate, pending])
+  if (gate.rejected(stepId, value)) return 'too-large'
+  if (!pending && gate.bases(stepId, value).length) return 'interrupted'
+  return pending ? (failures.current ? 'offline' : 'unsaved') : 'saved'
 }
 
 export function CommentField({ value, onChange, label = 'Comment (optional)' }: { value: string; onChange(next: string): void; label?: string }) {

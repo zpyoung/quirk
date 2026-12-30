@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@astryxdesign/core/Button'
 import { STAGES, STAGE_LABELS, type Actions, type Decision, type StageId, type StageState } from './types'
 
@@ -46,14 +46,23 @@ export function Rail({ stages, openStage, onOpen }: { stages: StageState[]; open
   )
 }
 
-function ChangeForm({ decision, actions, onDone }: { decision: Decision; actions: Actions; onDone(sent: boolean): void }) {
+export function ChangeForm({ decision, actions, onDone }: { decision: Decision; actions: Actions; onDone(sent: boolean): void }) {
+  const id = useId()
   const [to, setTo] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const active = useRef(false)
+
+  // An edit request outlives its form, but its UI result belongs to this editor only.
+  useLayoutEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (busy) return
     if (!to.trim()) {
       setError('Enter the new value.')
       return
@@ -63,6 +72,7 @@ function ChangeForm({ decision, actions, onDone }: { decision: Decision; actions
     const payload: Record<string, unknown> = { decision_id: decision.id, to }
     if (note.trim()) payload.note = note
     const result = await actions.send('edit-request', payload)
+    if (!active.current) return
     setBusy(false)
     if (result === 'error') setError('Could not send the change. Try again.')
     else onDone(true)
@@ -71,19 +81,19 @@ function ChangeForm({ decision, actions, onDone }: { decision: Decision; actions
   return (
     <form className="change-form" onSubmit={submit} noValidate>
       <div className="field">
-        <label htmlFor={`to-${decision.id}`}>New value</label>
-        <input id={`to-${decision.id}`} type="text" value={to} onChange={(e) => setTo(e.target.value)} />
+        <label htmlFor={`${id}-value`}>New value</label>
+        <input id={`${id}-value`} type="text" value={to} readOnly={busy} onChange={(e) => setTo(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor={`note-${decision.id}`}>Note (optional)</label>
-        <textarea id={`note-${decision.id}`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        <label htmlFor={`${id}-note`}>Note (optional)</label>
+        <textarea id={`${id}-note`} rows={2} value={note} readOnly={busy} onChange={(e) => setNote(e.target.value)} />
       </div>
       <p className="form-error" role="alert" hidden={!error}>
         {error}
       </p>
       <div className="actions">
         <Button type="submit" variant="primary" size="sm" label="Request change" isDisabled={busy} />
-        <Button type="button" variant="secondary" size="sm" label="Cancel" onClick={() => onDone(false)} />
+        <Button type="button" variant="secondary" size="sm" label="Cancel" isDisabled={busy} onClick={() => onDone(false)} />
       </div>
     </form>
   )
@@ -93,7 +103,7 @@ function ChangeForm({ decision, actions, onDone }: { decision: Decision; actions
 export function Recap({ stage, decisions, actions, onClose }: { stage: StageId; decisions: Decision[]; actions: Actions; onClose(): void }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [requested, setRequested] = useState<Set<string>>(() => new Set())
-  const items = decisions.filter((d) => d.stage === stage)
+  const items = decisions.filter((d) => d.stage === stage && d.id !== 'ux-review')
 
   return (
     <section className="recap" aria-labelledby="recap-title">
@@ -117,7 +127,7 @@ export function Recap({ stage, decisions, actions, onClose }: { stage: StageId; 
                     if (sent) setRequested((prev) => new Set(prev).add(decision.id))
                   }}
                 />
-              ) : (
+              ) : decision.status !== 'open' ? (
                 <div className="actions">
                   <button type="button" className="link-button" onClick={() => setEditing(decision.id)}>
                     Change
@@ -125,7 +135,7 @@ export function Recap({ stage, decisions, actions, onClose }: { stage: StageId; 
                   </button>
                   {requested.has(decision.id) ? <span className="muted">Change requested</span> : null}
                 </div>
-              )}
+              ) : null}
             </li>
           ))}
         </ul>
