@@ -192,11 +192,28 @@ costs more than it returns. Skipping it is a decision already made, not an overs
 correct — and "this plan is unusually high-stakes" is not new information, because every run
 believes that.
 
-When the logic spec has a Screens section, the signed-off mock it links is the UX source of truth
-wherever the text is silent. Each UI task cites the mock screens it implements and carries the
-Screens acceptance items for them in its acceptance. The implementation is rebuilt in the project's
-stack and never lifts mock code. A deliberate departure from the mock needs a one-line note in the
-tech spec or the PR, or the acceptance item fails.
+When the logic spec has Screens acceptance (or interactive verification constraints), each UI
+task carries its named states/variants into acceptance. For approved Storybook evidence, follow the
+[single operational reference](../brainstorming/references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code):
+load the spec-relative receipt and full frozen bundle, review/transplant safe sources as actual
+project code, and retain runnable stories without shipping demo actions or review controls.
+Require the same capture command's **actual built app route** comparison with approved sample
+inputs/conditions before completion and after relevant fixes, not a second story rendering.
+Unverified blocks completion. Restore/recheck changes or obtain explicit scoped visual reapproval,
+new export and amendment, then compare with `--previous`/`--updated` preserving unrelated targets.
+A departure note is not visual approval. Keep behavior tests separate.
+
+During app checks route `storybook-review` comments/submits through the existing listener/cursor
+per [live-view.md](live-view.md#6-listen-for-tab-actions). Outside the run view use the same
+[comparison protocol](../brainstorming/references/storybook.md#6-verify-the-built-app-in-both-execution-paths)
+with a separate local companion if needed (respect `--no-view`). If no view is reachable, retain
+a blocked result and present local evidence; an unavailable UI never grants a pass or permission
+for changes. These are future project acceptance instructions, not changes to this skill's running
+scheduler, backend, retry budgets or review rules.
+
+For an **offline mock only**, cite its screens/acceptance and use it as the sketch target wherever
+text is silent. Rebuild in the project's stack and never lift mock code; document deliberate
+departures in the tech spec or PR. This does not create exact image approval.
 
 Before scheduling, audit every declared `dependencies` edge for semantic motivation: keep it as a
 **dependency edge** only when the target genuinely needs the source's output. An edge motivated

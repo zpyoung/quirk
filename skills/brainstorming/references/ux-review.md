@@ -1,6 +1,8 @@
 # UX review
 
-The UX review is the checklist step between *Propose approaches* and *Present design*. You build a clickable mock of the chosen approach, the user clicks through it and pins comments, and no design section is written until they pick Looks right or Skip review. The approved behavior is in `docs/quirk/specs/2026-11-03-ux-review-step/logic.md`; the commands and schemas are in `tech.md` beside it. `$COMPANION` and `$SESSION` are as in [visual-companion.md](../visual-companion.md).
+The UX review is the checklist step between *Propose approaches* and *Present design*. For trusted web projects, default to actual local Storybook when available: follow the [single operational reference](storybook.md) for inspection, setup consent, isolated copies, capture/review/export, durable acceptance and app comparison. Keep Offline sketch and Skip available even with Storybook. Missing setup uses an existing questions step before capture, never silent installation. No design section starts until the selected review loop completes or is skipped.
+
+This file separately owns the **neutral offline mock** loop, unchanged otherwise. Its palette, system-font and mock-code rules do not override the project shell, fonts, themes or safe source reuse in the Storybook path. The offline behavior is in `docs/quirk/specs/2026-11-03-ux-review-step/logic.md`; commands and schemas are in `tech.md` beside it. `$COMPANION` and `$SESSION` are as in [visual-companion.md](../visual-companion.md).
 
 ## When it runs
 
@@ -8,7 +10,14 @@ It runs automatically for UI work, and the user can skip it from the review scre
 
 - UI means a screen a person uses (web, app or desktop pages, components, dialogs, flows) or a generated page (HTML reports, dashboards, companion or artifact pages).
 - Terminal UIs and CLI output don't count. A brainstorm that only touches those, or an API with no screens, sees no UX review stage, question, chat line or mock.
-- Decide at domain detection. For UI work, say once in the chat that a clickable mock comes after the approach pick and can be skipped from the review screen, and record a decision with stage `ux-review` through `decide` at that moment (label `UX review`, value `runs after the approach pick`); that is what adds the *UX review* stage to the rail. Don't ask whether to run it.
+- Decide at domain detection. For UI work, say once in the chat that project-story or offline-sketch review comes after the approach pick and can be skipped, and record a decision with stage `ux-review` through `decide` at that moment (label `UX review`, value `runs after the approach pick`); that is what adds the *UX review* stage to the rail. Don't ask whether to run the review; do ask before Storybook setup as described in [storybook.md](storybook.md#1-inspect-choose-and-ask-before-setup).
+
+## Offline mock path
+
+All sections below apply only when the user selects offline review, setup is declined, the project
+is unsuitable, or no companion is reachable. Offline Looks right approves the sketch's flow, not
+an exact Storybook baseline. For frozen project evidence, retry/reapproval and either execution
+path, return to [storybook.md](storybook.md).
 
 ## Writing the screen inventory
 
@@ -131,7 +140,7 @@ The signed-off mock feeds the design sections and the spec.
 
   It writes `mock.html` (the harness in offline mode, opens from disk), `screens.md` (the inventory with components and gaps) and `review.json` (every pin, its replies and its outcome).
 - The spec's Screens section and per-screen acceptance items are required by the [logic-spec rubric](../../writing-specs/logic-spec.md). Gaps become open questions.
-- The mock is the visual target. Execution rebuilds it in the project's stack and never lifts mock code.
+- The offline mock is the sketch target. Execution rebuilds it in the project's stack and never lifts mock code. It grants no exact image approval; the [Storybook acceptance protocol](storybook.md#6-verify-the-built-app-in-both-execution-paths) applies only when a real project revision was approved.
 
 ## Terminal flow
 

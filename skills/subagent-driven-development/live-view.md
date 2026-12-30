@@ -1,16 +1,14 @@
 # Live View Protocol
 
-The live view shows an SDD run in the visual companion's browser tab. SDD reports what it already
-does and relays questions and tab actions. It never changes scheduling, retries, gates or review.
-Every companion call below can fail without consequence: carry on either way.
+The companion shows SDD progress and relays questions and actions. Telemetry failures never
+change scheduling, retries or review gates. An unavailable Storybook check still blocks acceptance.
 
 `$COMPANION` is `<skills dir>/writing-html-artifacts/scripts/companion.py`; quote it. Every
 subcommand prints one JSON object. Ignore a `{"dropped": ...}` result from `report`.
 
 ## 1. Opt out
 
-With `--no-view` in the skill arguments, start nothing and call no companion subcommand. The flag
-never reaches the companion. Questions use the Failure routing gate in SKILL.md unchanged.
+With `--no-view`, make no companion calls. Use SKILL.md’s Failure routing for questions.
 
 ## 2. Find or create the session
 
@@ -129,8 +127,7 @@ python3 "$COMPANION" answer "$SESSION" "$QID" --source sdd --pick "$DEFAULT"
 
 ## 6. Listen for tab actions
 
-Keep one background listener for the whole run, so a tab action wakes the orchestrator. Restart it
-with the latest cursor each time it returns.
+Use one background listener. Handle all events before restarting it with the returned cursor.
 
 COMMAND:
 ```bash
@@ -148,10 +145,14 @@ Apply each `run-stop` and `run-retry` event at the next scheduling pass. Report 
   count against that budget.
 - Decline with a `reason` when the task has already passed, or the run has ended.
 
+Route `storybook-review` comments and submits by step and revision through this same listener.
+Follow the [Storybook protocol](../brainstorming/references/storybook.md#6-verify-the-built-app-in-both-execution-paths).
+A capture retry is not a task retry.
+
 ## 7. End
 
-After Step 10, report `run-end` `{outcome: "clean", "blocked" or "stopped", next_step?: "merge",
-"pr" or "keep"}`. Do not run `stop`: the server stays up so the tab keeps the summary readable.
+After Step 10, report `run-end` with `outcome` (clean, blocked or stopped) and optional `next_step`
+(merge, pr or keep). Leave the server running so the summary stays readable.
 
 COMMAND:
 ```bash

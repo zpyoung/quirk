@@ -63,11 +63,20 @@ Step 0 is the first half of the stage that authors a tech spec when warranted, t
 3. Only stop for your human partner if the reviewer surfaces a genuine ambiguity you cannot
    resolve (otherwise proceed straight to execution).
 
-When the logic spec has a Screens section, the signed-off mock it links is the UX source of truth
-wherever the text is silent. UI tasks cite the mock screens they implement and carry the Screens
-acceptance items in their acceptance. Rebuild in the project's stack and never lift mock code. A
-deliberate departure from the mock needs a one-line note in the tech spec or the PR, or the
-acceptance item fails.
+When the logic spec has Screens acceptance (or interactive verification constraints), carry every
+named state/variant into UI task acceptance. For approved Storybook evidence, follow the
+[single operational reference](../brainstorming/references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code):
+load the spec-relative receipt, complete frozen bundle and safe sources; review/transplant the
+actual shared view as project code and retain runnable stories. Never ship demo actions or review
+controls. Compare the **actual built app route**, with the approved sample inputs and rendering
+conditions, before completion and after relevant fixes. Do not substitute a second story render.
+Unverified is blocking. Changes require restore/recheck or explicit scoped visual reapproval,
+new export, amendment and `--previous`/`--updated` comparison preserving unrelated targets. A
+one-line departure note does not approve a new target.
+
+For an **offline mock only**, it is the sketch source of truth wherever text is silent: cite its
+screens and acceptance, rebuild in the project's stack and never lift mock code. Document a
+deliberate departure in the tech spec or PR. Offline review makes no exact image claim.
 
 ### Step 2: Execute Tasks
 
@@ -80,6 +89,7 @@ For each task:
 ### Step 3: Complete Development
 
 After all tasks complete and verified:
+- If a Storybook baseline exists, complete the [built-app comparison and recovery protocol](../brainstorming/references/storybook.md#6-verify-the-built-app-in-both-execution-paths). Use a fresh local companion if the previous one stopped. Restore mismatches or obtain explicit new visual approval and recheck; preserve blocked local evidence if no UI is reachable. Missing/unverified results never pass. Keep behavior tests separate.
 - Announce: "I'm using the finishing-a-development-branch skill to complete this work."
 - **REQUIRED SUB-SKILL:** Use quirk:finishing-a-development-branch
 - Follow that skill to verify tests, present options, execute choice

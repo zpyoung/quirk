@@ -49,7 +49,8 @@ Every step has `v: 1`, `kind`, `stage` (`context`, `gray-areas`, `questions`, `a
 |---|---|---|
 | `questions` | 1 to 4 questions: `type` (`single`, `multi`, `text`), `prompt`, optional `header`, `recommended` (an option id), 2 to 4 `options` (`label`, `description`, `preview_html`), per-question `content_html` or Mermaid `diagram` | answers, skips, comments, submits once |
 | `approaches` | 2 to 3 cards: `title`, `summary_md`, `recommended`, `pros`, `cons`, `sources` (`title`, `url`) | picks one, optionally with a comment |
-| `mock-review` | `version` (a registered mock version, see [Mock review](#mock-review)) | clicks through the mock, pins comments, then picks Looks right, Needs changes or Skip review |
+| `storybook-review` | `revision` (a registered capture or app comparison; [operational reference](references/storybook.md)) | inspects project stories/frozen images or compares app captures; submits the mode's verdict |
+| `mock-review` | `version` (a registered offline sketch version, see [Mock review](#mock-review)) | clicks through the mock, pins comments, then picks Looks right, Needs changes or Skip review |
 | `design-section` | `index`, `total`, 1 to 3 `sections` (`title`, `body_md` or `body_html`, Mermaid `diagram`) | Looks right, or Needs changes plus a comment |
 | `spec-review` | `format: "markdown"` with `spec_path` and `sections`; or `format: "interactive"` | comments per section and signs off, or uses the review page |
 | `edit-card` | `decision_id`, `from`, `to`, `invalidates` (`label`, `step_id`), `origin` (`rail` or `chat`) | Confirms or cancels |
@@ -112,6 +113,7 @@ Events, and what each one means for you:
 | Event | Payload | Act |
 |---|---|---|
 | `submit` | by step kind: `questions` `{answers: {qid: {selected, other, text, skipped}}}`, `approaches` `{pick}`, `mock-review` `{verdict: "looks-right"\|"needs-changes"\|"skip", comment?, visited, marks}`, `design-section` `{verdict}`, `spec-review` `{verdict: "sign-off"\|"changes"}`, `hand-off` `{pick}`; plus an optional `comment` | record the decisions and send the next step. A skip is logged as an open item, and re-asked only if a later step depends on it. |
+| `submit` on `storybook-review` | `{verdict, comment?}`: review `looks-right`, `needs-changes`, `skip`, `retry`, `offline`; compare `restore`, `revise`, `retry`, `continue` | use the [review/export and app-check protocol](references/storybook.md#4-register-review-and-export-approval); only the accepted server submit grants approval; compare Continue requires all matches |
 | `continue` | `{}` | "Continue without the rest" during research: stop the outstanding researchers, proceed with what returned, and mark the unfinished options "(research pending)" in the spec's Industry Insights |
 | `chat` | `{text}` | answer with `say`; leave the current step untouched. A chat message that changes a decision gets an edit card, never a silent change. |
 | `comment` | `{block_id, text, thread_id?}` | answer with `reply` |
@@ -156,9 +158,22 @@ Each decision is `{id, stage, area, label, value, status, note?}` with `status` 
 - **Reply in the thread.** A `comment` event opens a thread pinned to its block (the thread id is on the event, and `snapshot` lists every thread). Answer with `python3 "$COMPANION" reply "$SESSION" THREAD_ID --text "..."`. When a revision addresses the comment, add `--resolve addressed`; use `--resolve not-addressed` when you decided against it.
 - **Edits go through an edit card.** For a rail Change or a chat request, send an `edit-card` step naming the decision, the old and new values, and everything it invalidates, then wait for `edit-decision`. On `confirm`, update `decide` and redo only the invalidated work.
 
+## Storybook review
+
+For trusted web-project UI work, default to actual local Storybook when available. Follow the
+[single operational reference](references/storybook.md) for `story-workspace.py` inspection,
+setup questions/consent, isolated preparation, static preview, capture, `storybook` registration,
+`storybook-review`, and `storybook-export`. Keep Offline and Skip available. Before images exist,
+use the existing questions step for setup/Prepare images. Post case/view/count progress via
+`status`; pins use ordinary comment/reply events but stay on their immutable revision/state/view.
+Do not apply the offline mock's neutral styling to product captures. Both execution skills use
+the same reference to compare actual built routes and recover without replacing unrelated targets.
+
 ## Mock review
 
-For UI work, the UX review step shows a clickable mock inside the tab. Register each mock version, then send a `mock-review` step naming it:
+This section is **only the neutral offline sketch path**, including a Storybook `offline` verdict.
+It offers no exact project-image approval. Register each mock version, then send a `mock-review`
+step naming it:
 
 ```bash
 python3 "$COMPANION" mock "$SESSION" mock-v1.html --version 1 --screens screens.json [--changed changed.json]
