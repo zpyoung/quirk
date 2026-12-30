@@ -20,6 +20,7 @@ import re
 import secrets
 import threading
 import time
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Any, ContextManager, Iterable, Iterator
 
@@ -31,6 +32,8 @@ EVENT_TYPES = ("submit", "continue", "chat", "comment", "edit-request", "edit-de
 
 _SENDERS = ("agent", "user", "system")
 _DECISION_STATUSES = ("confirmed", "assumed", "open")
+_DECISION_KINDS = ("decision", "term", "scenario", "unknown", "excluded", "deferred")
+_DECISION_HOLDS = ("skipped", "inactive")
 _RESOLUTIONS = ("addressed", "not-addressed")
 _PROGRESS_RE = re.compile(r"\d+/\d+")
 _DECISION_ID_RE = re.compile(r"[a-z0-9-]{1,40}")
@@ -142,16 +145,14 @@ class AppState:
     def _events(self) -> list[dict]:
         out: list[dict] = []
         try:
-            text = (self._dir / "app-events").read_text(encoding="utf-8")
+            with (self._dir / "app-events").open(encoding="utf-8") as lines:
+                for line in lines:
+                    try:
+                        out.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        continue
         except FileNotFoundError:
-            return out
-        for line in text.splitlines():
-            if not line.strip():
-                continue
-            try:
-                out.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
+            pass
         return out
 
     # ---- init and token ------------------------------------------------------
@@ -174,8 +175,8 @@ class AppState:
 
     # ---- steps ---------------------------------------------------------------
 
-    def write_step(self, step: dict) -> dict:
-        """Persist ``step`` as the next numbered step and make it current; returns ``{step, nonce}``."""
+    def write_step(self, step: dict, *, resume_from: str | None = None, discard: Iterable[str] = ()) -> dict:
+        """Publish a new step and optionally seed its draft from a prior question round."""
         if not isinstance(step, dict):
             raise AppStateError("step")
         kind = step.get("kind")
@@ -184,6 +185,7 @@ class AppState:
         if "stage" in step and step["stage"] not in STAGES:
             raise AppStateError("stage")
         with self._locked():
+            seed = self._resume_draft(step, resume_from, set(discard))
             registration = None
             if kind == "storybook-review":
                 from . import storybook
@@ -196,6 +198,8 @@ class AppState:
             step_id = f"{max(nums, default=0) + 1:04d}-{kind}"
             nonce = secrets.token_urlsafe(16)
             self._write_json(f"steps/{step_id}.json", step)
+            if seed is not None:
+                self._write_json(f"drafts/{step_id}.json", seed)
             self._write_json(
                 "current.json",
                 {"screen": step_id, "nonce": nonce, "shown_at": time.time(), "mode": "app"},
@@ -204,6 +208,41 @@ class AppState:
                 storybook.bind_step(self, step["revision"], registration, step_id, nonce)
             self._tick()
             return {"step": step_id, "nonce": nonce}
+
+    def _resume_draft(self, step: dict, resume_from: str | None, discard: set[str]) -> dict | None:
+        if resume_from is None:
+            if discard:
+                raise AppStateError("discard", "--discard requires --resume-from")
+            return None
+        if step["kind"] != "questions":
+            raise AppStateError("resume_from", "only a questions step can resume a round")
+        if not _STEP_ID_RE.fullmatch(resume_from):
+            raise AppStateError("resume_from", "must name a prior questions step in this session")
+        prior = self._read_json(f"steps/{resume_from}.json", None)
+        if not isinstance(prior, dict) or prior.get("kind") != "questions":
+            raise AppStateError("resume_from", "must name a prior questions step in this session")
+        old = {q["id"]: q for q in prior["questions"]}
+        if discard - old.keys():
+            raise AppStateError("discard", "must name questions from the prior round")
+        draft = self.draft(resume_from)
+        if draft is None:
+            return None
+
+        def shape(question: dict) -> tuple:
+            return question["type"], {option["id"] for option in question.get("options", [])}
+
+        new = {q["id"]: q for q in step["questions"]}
+        seed = {}
+        if "answers" in draft:
+            seed["answers"] = {
+                qid: answer for qid, answer in draft["answers"].items()
+                if qid not in discard and qid in old and qid in new and shape(old[qid]) == shape(new[qid])
+            }
+        if "comment" in draft:
+            seed["comment"] = draft["comment"]
+        if draft.get("anchor") in new:
+            seed["anchor"] = draft["anchor"]
+        return seed
 
     def current(self) -> dict | None:
         with self._locked():
@@ -245,8 +284,7 @@ class AppState:
 
     # ---- decisions -----------------------------------------------------------
 
-    @staticmethod
-    def _validate_decisions(decisions: Any) -> list[dict]:
+    def _validate_decisions(self, decisions: Any) -> list[dict]:
         if not isinstance(decisions, list):
             raise AppStateError("decisions")
         seen: set[str] = set()
@@ -270,13 +308,53 @@ class AppState:
                 if not isinstance(d["note"], str):
                     raise AppStateError(f"[{i}].note")
                 item["note"] = d["note"]
+            kind = d.get("kind", "decision")
+            if kind not in _DECISION_KINDS:
+                raise AppStateError(f"[{i}].kind")
+            deps = d.get("depends_on", [])
+            if not isinstance(deps, list):
+                raise AppStateError(f"[{i}].depends_on")
+            unique: set[str] = set()
+            for j, dep in enumerate(deps):
+                if not isinstance(dep, str) or not _DECISION_ID_RE.fullmatch(dep) or dep in unique:
+                    raise AppStateError(f"[{i}].depends_on[{j}]")
+                unique.add(dep)
+            affects = d.get("affects", [])
+            if not isinstance(affects, list):
+                raise AppStateError(f"[{i}].affects")
+            for j, target in enumerate(affects):
+                field = f"[{i}].affects[{j}]"
+                if not isinstance(target, dict) or target.keys() - {"label", "step_id"}:
+                    raise AppStateError(field)
+                if not _nonempty_str(target.get("label")) or not target["label"].strip():
+                    raise AppStateError(f"{field}.label")
+                if "step_id" in target:
+                    sid = target["step_id"]
+                    if not (isinstance(sid, str) and _STEP_ID_RE.fullmatch(sid)
+                            and (self._dir / "steps" / f"{sid}.json").is_file()):
+                        raise AppStateError(f"{field}.step_id", "must name an existing session step")
+            item.update(kind=kind, depends_on=deps, affects=affects)
+            if "hold" in d:
+                if d["hold"] not in _DECISION_HOLDS or item["status"] != "open":
+                    raise AppStateError(f"[{i}].hold", "only open decisions can be skipped or inactive")
+                if d["hold"] == "inactive" and not item.get("note", "").strip():
+                    raise AppStateError(f"[{i}].note", "an inactive decision requires a reason")
+                item["hold"] = d["hold"]
             clean.append(item)
+        for i, item in enumerate(clean):
+            for j, dep in enumerate(item["depends_on"]):
+                if dep not in seen:
+                    raise AppStateError(f"[{i}].depends_on[{j}]", f"unknown prerequisite: {dep}")
+        try:
+            TopologicalSorter({item["id"]: item["depends_on"] for item in clean}).prepare()
+        except CycleError as exc:
+            raise AppStateError("depends_on", f"cyclic prerequisites: {' -> '.join(exc.args[1])}") from exc
         return clean
 
     def set_decisions(self, decisions: list) -> int:
         """Replace the whole decisions list; an invalid list changes nothing. Returns the new rev."""
-        clean = self._validate_decisions(decisions)
         with self._locked():
+            clean = self._validate_decisions(decisions)
             self._write_json("decisions.json", clean)
             return self._tick()
 
@@ -591,7 +669,10 @@ class AppState:
                 "step_state": step_state,
                 "status": self._read_json("status.json", None),
                 "stages": stages,
-                "decisions": self._read_json("decisions.json", []),
+                "decisions": [
+                    {"kind": "decision", "depends_on": [], "affects": [], **d}
+                    for d in self._read_json("decisions.json", [])
+                ],
                 "chat": chat,
                 "threads": self._read_json("threads.json", []),
                 "review_registered": (self._dir / "review.json").exists(),

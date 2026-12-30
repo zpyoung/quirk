@@ -67,6 +67,7 @@ from htmlkit.vendor import VendorError, VendorStore, shell_block  # noqa: E402
 EXIT_OK, EXIT_NOT_OK, EXIT_USAGE = 0, 1, 2
 
 MAX_BODY = 64 * 1024
+MAX_QUESTION_EVENT = 2 * 1024 * 1024
 DRAIN_LIMIT = 1024 * 1024
 START_TIMEOUT = 10.0
 STOP_TIMEOUT = 5.0
@@ -812,7 +813,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _accept_app_event(self) -> None:
         if not self._check_token():
             return
-        body = self._read_object(MAX_BODY, 400)
+        body = self._read_object(MAX_QUESTION_EVENT, 413, MAX_QUESTION_EVENT * 2)
         if body is None:
             return
         client_id = body.get("client_id")
@@ -830,7 +831,10 @@ class _Handler(BaseHTTPRequestHandler):
         app = self.server.app_state
         try:
             with app.lock():
-                status, reply = self._record_app_event(app, kind, client_id, body.get("nonce"), body.get("step"), payload)
+                status, reply = self._record_app_event(
+                    app, kind, client_id, body.get("nonce"), body.get("step"), payload,
+                    int(self.headers["Content-Length"]),
+                )
         except AppStateError as exc:
             status, reply = 400, {"error": str(exc), "field": exc.field}
         if reply is None:
@@ -839,7 +843,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(status, reply)
 
     def _record_app_event(
-        self, app: AppState, kind: str, client_id: str, nonce: object, draft_step: object, payload: dict
+        self, app: AppState, kind: str, client_id: str, nonce: object, draft_step: object, payload: dict,
+        body_size: int,
     ) -> tuple[int, Optional[dict]]:
         """Validate one app event against the current step and store it; runs under the state lock.
 
@@ -847,10 +852,24 @@ class _Handler(BaseHTTPRequestHandler):
         superseded and saves nothing. A ``continue`` is recorded even before the first step exists.
         """
         current = self.server.current()
+        step_id = current["screen"] if current else None
+        step = None
+        if step_id and kind in ("submit", "draft", "edit-decision"):
+            step = _read_json(_state_dir(self.server.session) / "steps" / f"{step_id}.json")
+        question_round = isinstance(step, dict) and step.get("kind") == "questions"
+        if body_size > MAX_BODY and kind != "submit" and not (question_round and kind == "draft"):
+            return 400, {"error": f"body is over {MAX_BODY} bytes"}
         if kind == "draft" and not (isinstance(draft_step, str) and draft_step):
             return 400, {"error": "a draft must name its step"}
-        if kind != "draft" and any(e.get("client_id") == client_id for e in app.events_after(0)):
-            return 200, {"duplicate": True}
+        events = app.events_after(0) if kind != "draft" or question_round else ()
+        if kind != "draft":
+            receipt = next((e for e in events if e.get("client_id") == client_id), None)
+            if receipt is not None and (body_size <= MAX_BODY or (
+                kind == receipt.get("type") == "submit" and (receipt.get("step") or "").endswith("-questions")
+            )):
+                return 200, {"duplicate": True}
+        if body_size > MAX_BODY and not question_round:
+            return 400, {"error": f"body is over {MAX_BODY} bytes"}
         if kind in RUN_EVENT_TYPES:
             return self._record_run_event(app, kind, client_id, payload)
         if kind in ("chat", "comment"):
@@ -866,9 +885,16 @@ class _Handler(BaseHTTPRequestHandler):
             return 400, {"error": "no step is current"}
         if kind == "draft" and draft_step != current["screen"]:
             return 409, {"superseded": True}
-        step = _read_json(_state_dir(self.server.session) / "steps" / f"{current['screen']}.json")
         if not isinstance(step, dict):
-            return 400, {"error": "the current step is unreadable"}
+            step = _read_json(_state_dir(self.server.session) / "steps" / f"{step_id}.json")
+            if not isinstance(step, dict):
+                return 400, {"error": "the current step is unreadable"}
+        # A numbered question step has one nonce; the durable submit event is its winning receipt.
+        # Storybook and other controls keep their existing event lifecycles.
+        if question_round and kind in ("submit", "draft") and any(
+            e.get("type") == "submit" and e.get("step") == step_id for e in events
+        ):
+            return 409, {"superseded": True}
         problem = _app_event_problem(kind, step, payload, app)
         if problem:
             return 400, {"error": problem}
@@ -1017,6 +1043,17 @@ class _Handler(BaseHTTPRequestHandler):
 def _app_event_problem(kind: str, step: dict, payload: dict, app: AppState) -> Optional[str]:
     """Why ``payload`` is not a valid ``kind`` event for ``step``, or None."""
     if kind == "draft":
+        if step.get("kind") == "questions":
+            if set(payload) - {"answers", "comment", "anchor"}:
+                return "a question draft carries only answers, comment and anchor"
+            if "anchor" in payload and (
+                not isinstance(payload["anchor"], str)
+                or not any(q["id"] == payload["anchor"] for q in step["questions"])
+            ):
+                return "anchor must name a question in this step"
+            if "answers" in payload and (problem := _answers_problem(step, payload["answers"], draft=True)):
+                return problem
+            return _comment_problem(payload)
         if set(payload) - {"answers", "comment", "pick"}:
             return "a draft carries only answers, comment and pick"
         if "answers" in payload and not isinstance(payload["answers"], dict):
@@ -1118,7 +1155,7 @@ def _mock_ids_ok(value: object) -> bool:
     )
 
 
-def _answers_problem(step: dict, answers: object) -> Optional[str]:
+def _answers_problem(step: dict, answers: object, *, draft: bool = False) -> Optional[str]:
     if not isinstance(answers, dict):
         return "answers must be an object"
     questions = {q.get("id"): q for q in step.get("questions", [])}
@@ -1130,10 +1167,16 @@ def _answers_problem(step: dict, answers: object) -> Optional[str]:
         extra = set(answer) - ANSWER_KEYS
         if extra:
             return f"answers.{qid}: unknown field(s): {', '.join(sorted(extra))}"
-        options = {o.get("id") for o in questions[qid].get("options", [])}
+        question = questions[qid]
+        qtype = question["type"]
+        if draft and ({"selected", "other"} & answer.keys() if qtype == "text" else "text" in answer):
+            return f"answers.{qid}: fields do not match the question type"
+        options = {o.get("id") for o in question.get("options", [])}
         selected = answer.get("selected", [])
         if not isinstance(selected, list) or not all(isinstance(o, str) and o in options for o in selected):
             return f"answers.{qid}.selected must list option ids of that question"
+        if draft and (len(selected) != len(set(selected)) or (qtype == "single" and len(selected) > 1)):
+            return f"answers.{qid}.selected has too many or repeated option ids"
         for key in ("other", "text"):
             if key in answer and not isinstance(answer[key], str):
                 return f"answers.{qid}.{key} must be a string"
@@ -1647,7 +1690,7 @@ def _cmd_step(args: argparse.Namespace) -> int:
                 info = live_server_info(Path(args.session))
                 origin = f"http://127.0.0.1:{info['port']}" if info else None
                 storybook.registered(app, step["revision"], origin)
-            written = app.write_step(step)
+            written = app.write_step(step, resume_from=args.resume_from, discard=args.discard)
     except AppStateError as exc:
         return _field_error(exc, exc.field)
     info = live_server_info(Path(args.session))
@@ -2039,6 +2082,9 @@ def _build_parser() -> argparse.ArgumentParser:
     step = sub.add_parser("step", help="app mode: make a step current")
     step.add_argument("session")
     step.add_argument("step", metavar="STEP.json")
+    step.add_argument("--resume-from", metavar="PRIOR_STEP_ID", help="seed a new question round from a prior draft")
+    step.add_argument("--discard", metavar="QUESTION_ID", action="append", default=[],
+                      help="omit an invalidated answer when resuming; repeat for multiple answers")
     step.set_defaults(func=_cmd_step)
 
     status = sub.add_parser("status", help="app mode: set or clear the status line")
