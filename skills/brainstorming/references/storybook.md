@@ -177,9 +177,12 @@ Act on the normal accepted `submit` payload `{verdict, comment?}`:
   record skipped review, retain open questions and export **no** approval.
 
 On rejected/stale actions keep feedback and inspect the current step/nonce/evidence; never forge
-an event or manufacture a receipt. When approved, export next to the spec into a **new** directory:
+an event or manufacture a receipt. Before final spec sign-off set `SPEC` to the session-local
+`$SESSION/spec/<final-slug>` directory, not the permanent destination. Export approved evidence
+into a **new** revision directory. Create its parent, never the revision directory itself:
 
 ```bash
+mkdir -p "$SPEC/storybook"
 python3 "$COMPANION" storybook-export "$SESSION" --revision checkout-r1 --out "$SPEC/storybook/checkout-r1"
 ```
 
@@ -195,9 +198,11 @@ For markdown **Screens**, or interactive **verification constraints** (existing 
 link spec-relative `storybook/<revision>/approval.json`, the report, every image by named
 state/variant (`storybook/<revision>/images/<digest>.png`), and runnable project source examples.
 Record sample inputs, shell/fonts/theme, viewport and environment conditions, proposed components,
-coverage and exact app-route comparison acceptance. Link runnable examples at their actual
-spec-relative project paths and archive their selected text in `storybook/<revision>/sources.json`;
-never link a disposable absolute checkout path. Interactive links live in constraint text;
+coverage and exact app-route comparison acceptance. For a staged review, link the approved
+source examples in `storybook/<revision>/sources.json` and name the intended project paths
+as text. Never link a disposable checkout or pretend an unimported file exists. Once imported,
+link runnable examples at their actual spec-relative project paths in a dated amendment.
+Interactive links live in constraint text;
 update `logic.json` and regenerate `logic.md`, never edit the generated file. Spec sign-off is
 separate from visual approval. A skipped/offline review never becomes an exact approval.
 
@@ -253,7 +258,13 @@ Never accept a one-line departure note as replacement for exact reapproval.
 
 ## 7. Scoped reapproval and recovery
 
-Keep the last complete signed baseline readable. A revised review must still be a **single complete
+If discovery adds or removes a state or variant, show the inventory change and ask for explicit
+scope approval. Start a **new full review** of the resulting inventory, not a scoped comparison.
+Retain the old receipt and record which pairs were added or retired and why. After spec publication
+this also requires an amendment. Never use this path to bypass an unchanged pair's acceptance.
+
+For scoped changes within an unchanged inventory, keep the last signed baseline readable.
+A revised review must still be a **single complete
 signed report**, with the same full inventory/pair set; no silent dropping or relaxing unaffected
 targets. Use `PAIRS.json`, an explicit array such as
 `[{"id":"checkout-declined","variant":"mobile"}]`, approved for change. After new sign-off/export:

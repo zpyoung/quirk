@@ -321,6 +321,205 @@ const PIN_ID_V1 = /^mock:v1\/exports\/default\/new-export\/x([0-9]{1,3})-y([0-9]
 
 type Scenario = (env: Env) => Promise<void>
 
+/** Hold one event in the browser until a second user action has taken place. */
+async function delayPost(page: Page, type: string, contains: string) {
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>()
+  const match = (body: string) => body.includes(contains) && JSON.parse(body).type === type
+  await page.route(`**${EVENT_PATH}`, async (route) => {
+    if (match(route.request().postData() ?? '')) await gate
+    await route.continue()
+  })
+  const started = page.waitForRequest((r) => r.url().endsWith(EVENT_PATH) && match(r.postData() ?? ''))
+  return {
+    started,
+    async release() {
+      const response = page.waitForResponse((r) => r.url().endsWith(EVENT_PATH) && match(r.request().postData() ?? ''))
+      release()
+      const status = (await response).status()
+      await page.unroute(`**${EVENT_PATH}`)
+      return status
+    },
+  }
+}
+
+async function editWhileSending(env: Env) {
+  const s = await step(questionsStep())
+  await decide(['Email', 'Text'].map((channel) => ({
+    id: channel.toLowerCase(), stage: 'questions', area: 'Notices', label: channel, value: 'Opt in', status: 'confirmed',
+  })))
+  const { page } = await openPage(env)
+  try {
+    await waitForStep(page, s.step)
+    const map = page.locator('#decision-map')
+    const edit = async (label: string, value: string) => {
+      await map.getByRole('button', { name: label, exact: true }).click()
+      await map.getByRole('button', { name: /Change/ }).click()
+      await map.getByLabel('New value').fill(value)
+    }
+    await edit('Email', 'Send a reminder')
+    const pending = await delayPost(page, 'edit-request', 'Send a reminder')
+    await map.getByRole('button', { name: 'Request change' }).click()
+    await pending.started
+    await edit('Text', 'Only on request')
+    same(await pending.release(), 204, 'first edit delivered')
+    same((await nextEvents()).map((e) => e.type), ['edit-request'], 'only the first edit sent')
+    same(await map.getByLabel('New value').inputValue({ timeout: 3000 }), 'Only on request', 'newer draft not closed')
+  } finally {
+    await page.close()
+  }
+}
+
+async function draftRace(env: Env) {
+  const current = await step(questionsStep())
+  const { page } = await openPage(env)
+  try {
+    await waitForStep(page, current.step)
+    const notes = page.locator('[data-block-id="question:notes"] textarea')
+    const savedText = 'First agreed definition'
+    const changedText = 'Revised definition'
+    const saved = page.getByText('Draft saved', { exact: true })
+    const writes = (text: string) => page.waitForResponse((r) =>
+      r.url().endsWith(EVENT_PATH) && r.ok() && (r.request().postData() ?? '').includes(text))
+    const first = writes(savedText)
+    await notes.fill(savedText)
+    await first
+    await saved.waitFor({ timeout: 5000 })
+    const pending = await delayPost(page, 'draft', changedText)
+    await notes.fill(changedText)
+    await pending.started
+    await notes.fill(savedText)
+    assert(!(await saved.isVisible()), 'reverting while an older save is in flight is not a saved draft')
+    const correction = writes(savedText)
+    same(await pending.release(), 204, 'intermediate save')
+    await correction
+    await saved.waitFor({ timeout: 5000 })
+    await page.reload()
+    await waitForStep(page, current.step)
+    same(await notes.inputValue(), savedText, 'latest local edit wins the race')
+    const posted = env.drafts.length
+    await notes.fill('家'.repeat(700_000))
+    const tooLarge = page.getByText(/Draft too large/)
+    await tooLarge.waitFor({ timeout: 5000 })
+    await page.getByRole('button', { name: 'Next unanswered' }).click()
+    await page.getByRole('button', { name: 'Submit answers' }).scrollIntoViewIfNeeded()
+    await tooLarge.waitFor({ timeout: 5000 })
+    same(env.drafts.length, posted, 'oversized UTF-8 draft was never uploaded')
+    const shortened = writes('Shorter definition')
+    await notes.fill('Shorter definition')
+    await shortened
+    await saved.waitFor({ timeout: 5000 })
+  } finally {
+    await page.close()
+  }
+}
+
+/** The agent asks every independent question now; a renewal follow-up is still blocked. */
+async function frontierRound(env: Env) {
+  const file = path.resolve(HERE, '../../fixtures/steps/valid/questions-frontier.json')
+  const round = JSON.parse(await readFile(file, 'utf8'))
+  const questions: { id: string; header: string; prompt: string; context: string; why: string }[] = round.questions
+  const terms = [
+    { kind: 'term', id: 'renewal', label: 'Renewal', value: 'Starting the next paid period.', status: 'confirmed' },
+    { kind: 'term', id: 'access', label: 'Access', value: 'Sign-in or use of paid features?', status: 'open', depends_on: ['access-end'] },
+    { kind: 'scenario', id: 'restore', label: 'Restore renewal', value: 'Can Morgan resume before expiry?', status: 'open', depends_on: ['access-end'] },
+  ].map((d) => ({ ...d, stage: 'questions', area: 'Billing' }))
+  const decisions = questions.map((q) => ({
+    id: q.id, stage: 'questions', area: q.header, label: q.prompt, value: q.context, status: 'open',
+    depends_on: q.id === 'access-end' ? ['renewal'] : [],
+  }))
+  await decide([...terms, ...decisions])
+  const initial = await step(round)
+  const { page, consoleErrors } = await openPage(env)
+  const block = (id: string) => page.locator(`[data-block-id="question:${id}"]`)
+  const capture = async (name: string) => {
+    const dir = process.env.QUIRK_SCREENSHOTS
+    if (!dir) return
+    await page.mouse.move(0, 0)
+    await page.getByText('Draft saved', { exact: true }).waitFor({ timeout: 5000 })
+    await page.screenshot({ path: path.join(dir, `${name}.png`), animations: 'disabled' })
+  }
+  try {
+    await page.setViewportSize({ width: 1440, height: 940 })
+    await waitForStep(page, initial.step)
+    same(await page.locator('[data-block-id^="question:"]').count(), 18, 'all topics in one round')
+    same(await block('restore').count(), 0, 'blocked follow-up absent')
+    const access = block('access-end')
+    await access.getByText(questions[0].why).waitFor({ timeout: 5000 })
+    await access.locator('summary').first().press('Enter')
+    await access.getByText('Access through April 30').waitFor({ timeout: 5000 })
+    same(await access.locator('input:checked').count(), 0, 'preview did not select a recommendation')
+    await page.getByRole('navigation', { name: 'Round topics' }).getByRole('link', { name: /Audit/ }).click()
+    await page.waitForFunction(() => document.activeElement?.textContent?.includes('Audit'))
+    await page.getByRole('navigation', { name: 'Round topics' }).getByRole('link', { name: /Cancellation/ }).click()
+    const map = page.locator('#decision-map')
+    await map.locator('summary', { hasText: 'Ready' }).click()
+    await map.getByRole('button', { name: 'Restore renewal', exact: true }).click()
+    await map.getByRole('button', { name: questions[0].prompt, exact: true }).click()
+    await map.getByRole('link', { name: 'Go to question' }).click()
+    await map.locator('dt', { hasText: 'Renewal' }).getByText('Agreed').waitFor({ timeout: 5000 })
+    await map.locator('dt', { hasText: 'Access' }).getByText('Proposed').waitFor({ timeout: 5000 })
+    await page.keyboard.press('Control+Home')
+    await capture('frontier-desktop')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('link', { name: 'Chat and decisions' }).waitFor({ timeout: 5000 })
+    await page.getByRole('navigation', { name: 'Round topics' }).getByRole('link', { name: /Cancellation/ }).click()
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'phone layout overflows')
+    await capture('frontier-phone')
+    await page.getByRole('link', { name: 'Chat and decisions' }).click()
+    await page.getByRole('link', { name: 'Back to current step' }).click()
+    await page.setViewportSize({ width: 1440, height: 940 })
+    await access.locator('input[value="period-end"]').check()
+    const notice = block('cancellation-notice')
+    await notice.getByRole('button', { name: 'Skip', exact: true }).click()
+    const end = block('audit-export').getByRole('textbox')
+    const saved = page.waitForResponse((r) => r.url().endsWith(EVENT_PATH) && r.ok() && (r.request().postData() ?? '').includes('Finance inbox'))
+    await end.fill('Finance inbox')
+    await saved
+    await page.getByLabel('Message', { exact: true }).fill('Does renewal also mean access?')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    same((await nextEvents()).map((e) => e.type), ['chat'], 'chat does not submit a round')
+    await cliOk('say', session, '--text', 'No. Access can continue after renewal is disabled.')
+    await page.reload()
+    await waitForStep(page, initial.step)
+    same(await end.inputValue(), 'Finance inbox', 'last answer restored')
+    await notice.getByRole('button', { name: 'Undo skip' }).waitFor({ timeout: 5000 })
+    const delayed = await delayPost(page, 'draft', 'Accounts payable')
+    await end.fill('Accounts payable')
+    await delayed.started
+    const card = await step({
+      kind: 'edit-card', stage: 'questions', title: 'Clarify renewal', decision_id: 'renewal',
+      from: terms[0].value, to: 'Scheduling the next payment.', origin: 'chat',
+      invalidates: [{ label: 'Cancellation date' }, { label: 'Restore renewal' }],
+    })
+    await waitForStep(page, card.step)
+    same(await delayed.release(), 409, 'late draft cannot overwrite an interrupted step')
+    await page.getByRole('button', { name: 'Confirm and redo' }).click()
+    same((await nextEvents())[0].payload.decision, 'confirm', 'edit confirmed')
+    await decide([{ ...terms[0], value: 'Scheduling the next payment.' }, ...terms.slice(1), ...decisions])
+    const resumed = await cliOk('step', session, file, '--resume-from', initial.step, '--discard', 'access-end')
+    await waitForStep(page, resumed.step)
+    same(await end.inputValue(), 'Accounts payable', 'independent unsaved answer retained')
+    same(await access.locator('input:checked').count(), 0, 'affected choice reopened')
+    const submit = page.getByRole('button', { name: 'Submit answers' })
+    await submit.click()
+    await page.waitForFunction(() => document.activeElement?.closest('[data-block-id="question:access-end"]') != null, null, { timeout: 5000 })
+    await page.keyboard.press('Space')
+    for (const q of questions.slice(2, -1)) await block(q.id).getByRole('textbox').fill('Email')
+    await submit.click()
+    const events = await nextEvents()
+    same(events.map((e) => e.type), ['submit'], 'one submit across topics')
+    const answers = events[0].payload.answers
+    same(Object.keys(answers).length, 18, 'complete round')
+    same(answers['cancellation-notice'], { skipped: true }, 'skip retained through edit')
+    same(answers['access-end'], { selected: ['period-end'] }, 'keyboard recommendation')
+    same(answers['audit-export'], { text: 'Accounts payable' }, 'last answer submitted')
+    // Chromium logs the deliberately superseded draft request as a resource error.
+    same(consoleErrors.filter((e) => !e.includes('status of 409')), [], 'frontier page errors')
+  } finally {
+    await page.close()
+  }
+}
+
 const scenarios: [string, Scenario][] = [
   [
     'a. question batch',
@@ -915,6 +1114,9 @@ const scenarios: [string, Scenario][] = [
       }
     },
   ],
+  ['full frontier: preview, phone, chat, revision and single submission', frontierRound],
+  ['decision edit response does not close a different editor', editWhileSending],
+  ['draft save race and UTF-8 event limit', draftRace],
 ]
 
 async function main(): Promise<number> {

@@ -2,7 +2,7 @@
 
 The companion's app mode runs a whole brainstorm inside one browser tab. You send the tab one **step** at a time (a question batch, approach cards, a design section, a spec review), the user's answers, chat messages and comments come back as **events**, and you post a live status line while you work. The terminal stays quiet.
 
-`companion.py` keeps the session's state on disk (steps, decisions, chat, comment threads, drafts), so a refresh, a closed tab or a restarted server loses nothing. The full contract (step schema, event schema, HTTP routes, exit codes) is the CLI contract, HTTP contract and Data models sections of `docs/quirk/specs/2026-11-02-companion-first-brainstorming/tech.md`. This file is the working protocol. The one-question screen mode (`show`, `wait`) is unchanged and belongs to `quirk:exploring-ideas`; do not use it here.
+`companion.py` keeps steps, decisions, chat, comment threads and saved drafts on disk. Wait for **Draft saved** before closing the tab or refreshing. If a draft is too large, shorten an answer or comment before leaving. The 2 MiB limit applies to the encoded draft or submission, not the number of questions. The one-question screen mode (`show`, `wait`) belongs to `quirk:exploring-ideas`; do not use it here.
 
 ## Requirements
 

@@ -2,16 +2,16 @@
   "v": 1,
   "kind": "questions",
   "stage": "questions",
-  "title": "Subscription boundaries",
+  "title": "Round 2 · Subscription management",
   "questions": [
     {
       "id": "access-end", "type": "single", "header": "Cancellation", "prompt": "When does access end?",
-      "context": "Morgan prepaid for April and cancels on April 12.",
-      "why": "The timing determines what Morgan sees when signing in tomorrow.",
+      "context": "Morgan paid for April and cancels on April 12. Can Morgan still sign in tomorrow?",
+      "why": "The confirmation must say when access ends. Refunding a payment is a separate decision.",
       "recommended": "period-end",
       "options": [
-        {"id": "period-end", "label": "End of paid period", "description": "Preserves paid days but requires separate renewal and access states.", "preview_html": "<p>April 13: access on.</p>"},
-        {"id": "immediate", "label": "Immediately", "description": "Supports urgent revocation but removes paid days.", "preview_html": "<p>April 13: access off.</p>"}
+        {"id": "period-end", "label": "End of paid period", "description": "Keeps paid access, but needs a pending state.", "preview_html": "<div style=\"width:100%;display:flex;justify-content:space-between\"><span>Apr 1</span><span>Apr 30</span></div><meter aria-label=\"Days with access in April\" min=\"0\" max=\"30\" value=\"30\" style=\"width:100%\"></meter><details><summary>Try April 13</summary><p>Access through April 30</p></details>"},
+        {"id": "immediate", "label": "Immediately", "description": "Stops access at once, but Morgan loses paid days.", "preview_html": "<div style=\"width:100%;display:flex;justify-content:space-between\"><span>Apr 1</span><span>Apr 30</span></div><meter aria-label=\"Days with access in April\" min=\"0\" max=\"30\" value=\"12\" style=\"width:100%\"></meter><details><summary>Try April 13</summary><p>Sign-in blocked</p></details>"}
       ]
     },
     {"id": "cancellation-notice", "type": "text", "header": "Cancellation", "prompt": "What does the receipt promise?",
