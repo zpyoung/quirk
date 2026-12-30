@@ -192,6 +192,13 @@ def test_set_decisions_replaces_and_returns_rev(st):
         ([decision(1, value="")], "[0].value"),
         ([decision(1, status="maybe")], "[0].status"),
         ([decision(1, note=3)], "[0].note"),
+        ([decision(1, kind="invented")], "[0].kind"),
+        ([decision(1, depends_on=["missing"])], "[0].depends_on[0]"),
+        ([decision(1, depends_on=["d-2"]), decision(2, depends_on=["d-1"])], "depends_on"),
+        ([decision(1, affects=[{"step_id": "0001-design-section"}])], "[0].affects[0].label"),
+        ([decision(1, affects=[{"label": "Missing", "step_id": "0001-design-section"}])],
+         "[0].affects[0].step_id"),
+        ([decision(1, status="confirmed", hold="skipped")], "[0].hold"),
     ],
 )
 def test_set_decisions_invalid_keeps_previous(st, items, field):
@@ -203,6 +210,26 @@ def test_set_decisions_invalid_keeps_previous(st, items, field):
     snap = st.snapshot()
     assert [d["id"] for d in snap["decisions"]] == ["d-9"]
     assert snap["rev"] == before
+
+
+def test_frontier_records_and_glossary_survive_restart(st, tmp_path):
+    affected = st.write_step({"kind": "design-section"})
+    records = [
+        decision(1, kind="term", label="Renewal", value="Charge again"),
+        decision(2, depends_on=["d-1"], affects=[{"label": "Cancellation", "step_id": affected["step"]}]),
+        decision(3), decision(4, depends_on=["d-1"]),
+    ]
+    st.set_decisions(records)
+    records[0]["hold"] = "skipped"
+    records[2]["status"] = "confirmed"
+    st.set_decisions(records)
+    restored = {d["id"]: d for d in AppState(tmp_path).snapshot()["decisions"]}
+    assert restored["d-1"] == {**records[0], "depends_on": [], "affects": []}
+    assert restored["d-2"]["affects"] == records[1]["affects"]
+    assert restored["d-3"]["status"] == "confirmed"
+    settled = {d["id"] for d in restored.values() if d["status"] in ("confirmed", "assumed")}
+    assert not set(restored["d-2"]["depends_on"]) <= settled
+    assert not set(restored["d-4"]["depends_on"]) <= settled
 
 
 def test_set_decisions_missing_key(st):

@@ -5,6 +5,7 @@ shell is a tiny fixture written into the test's tmp dir and selected with QUIRK_
 """
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import os
@@ -142,12 +143,12 @@ class App:
         ]}), encoding="utf-8")
         self.cli("mock", self.session, html, "--version", version, "--screens", screens)
 
-    def step(self, spec: dict) -> dict:
+    def step(self, spec: dict, *args: object, expect: int = 0) -> dict:
         if spec["kind"] == "mock-review" and spec["version"] not in self.snapshot()["mocks"]["versions"]:
             self.register_mock(spec["version"])
         path = self.root / f"step-{uuid.uuid4().hex}.json"
         path.write_text(json.dumps(spec), encoding="utf-8")
-        return self.cli("step", self.session, path)
+        return self.cli("step", self.session, path, *args, expect=expect)
 
     def request(self, method: str, path: str, body: bytes | None = None, headers: dict | None = None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -877,6 +878,93 @@ def test_draft_accepts_a_pick_and_returns_it_in_the_snapshot(app: App) -> None:
         assert app.event("draft", {"pick": bad}, step=step["step"])[0] == 400, bad
     assert app.event("draft", {"surprise": 1}, step=step["step"])[0] == 400
     assert app.snapshot()["draft"] == draft
+
+
+@pytest.mark.parametrize("verdict", ["cancel", "confirm"])
+def test_interrupted_round_resumes_only_compatible_answers(app: App, verdict: str):
+    initial = {**QUESTIONS, "questions": [*QUESTIONS["questions"],
+               {"id": "q3", "type": "text", "prompt": "Changes shape?"}]}
+    old = app.step(initial)
+    draft = {"answers": {"q1": {"selected": ["sql"]}, "q2": {"text": "keep 🌿"}, "q3": {"text": "old"}},
+             "comment": "keep this too", "anchor": "q2"}
+    assert app.event("draft", draft, step=old["step"])[0] == 204
+    for wrong in ({"answers": {"unknown": {"text": "oops"}}}, {"anchor": []},
+                  {"answers": {"q1": {"selected": ["obsolete"]}}},
+                  {"answers": {"q1": {"selected": ["sql", "files"]}}},
+                  {"answers": {"q1": {"text": "select instead"}}}):
+        assert app.event("draft", wrong, step=old["step"])[0] == 400
+    assert app.snapshot()["draft"] == draft
+    edit = app.step(EDIT_CARD)
+    assert app.event("edit-decision", {"decision": verdict}, nonce=edit["nonce"])[0] == 204
+    spec = initial
+    flags = []
+    expected = draft
+    if verdict == "confirm":
+        flags = ["--discard", "q1"]
+        spec = {**QUESTIONS, "questions": [*QUESTIONS["questions"],
+                {**QUESTIONS["questions"][0], "id": "q3"}]}
+        expected = {**draft, "answers": {"q2": {"text": "keep 🌿"}}}
+    for source in (edit["step"], "../" + old["step"], "9999-questions", ""):
+        app.step(spec, "--resume-from", source, expect=2)
+        assert app.snapshot()["step"]["id"] == edit["step"]
+    app.step(spec, "--discard", "q1", expect=2)
+    app.step(DESIGN, "--resume-from", old["step"], expect=2)
+    app.step(spec, "--resume-from", old["step"], "--discard", "missing", expect=2)
+    resumed = app.step(spec, "--resume-from", old["step"], *flags)
+    assert resumed["step"] != old["step"] and resumed["nonce"] != old["nonce"]
+    assert app.snapshot()["draft"] == expected
+    assert app.event("submit", {"answers": {}}, nonce=old["nonce"])[0] == 409
+    assert json.loads((app.state / "drafts" / f"{old['step']}.json").read_text()) == draft
+
+
+def test_question_submit_is_one_winner_across_restart(tmp_path: Path, session: Path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with contextlib.ExitStack() as cleanup:
+        first = start_app(tmp_path, session)
+        cleanup.callback(stop_app, first)
+        step = first.step(QUESTIONS)
+        payload = {"answers": {"q2": {"text": "one answer"}}}
+        clients = ("tab-one", "tab-two")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = dict(zip(clients, pool.map(
+                lambda client: first.event("submit", payload, nonce=step["nonce"], client_id=client)[0], clients,
+            )))
+        assert sorted(replies.values()) == [204, 409]
+        winner = next(client for client in clients if replies[client] == 204)
+        stop_app(first)
+        restarted = start_app(tmp_path, session)
+        cleanup.callback(stop_app, restarted)
+        assert restarted.event("submit", payload, nonce=step["nonce"], client_id=winner)[0] == 200
+        assert restarted.event("submit", payload, nonce=step["nonce"], client_id="late")[0] == 409
+        assert [e["client_id"] for e in restarted.next()["events"]] == [winner]
+
+
+def test_question_event_size_is_encoded_and_oversize_does_not_save(app: App):
+    step = app.step(QUESTIONS)
+    draft = {"answers": {"q2": {"text": "🌿" * 18000}}, "anchor": "q2"}
+    assert app.event("draft", draft, step=step["step"])[0] == 204
+    assert app.snapshot()["draft"] == draft
+    assert app.event("continue", {"pad": "x" * 70000})[0] == 400
+    for kind, target in (("draft", {"step": step["step"]}), ("submit", {"nonce": step["nonce"]})):
+        event = {"type": kind, "client_id": kind, **target, "payload": {"answers": {"q2": {"text": "🌿\u2028"}}}}
+        empty = json.dumps(event, ensure_ascii=False).encode()
+        event["payload"]["answers"]["q2"]["text"] += "x" * ((2 << 20) - len(empty))
+        wire = json.dumps(event, ensure_ascii=False).encode()
+        assert app.post("/_quirk/app/event", wire + b" ")[0] == 413
+        assert app.snapshot()["draft"] == draft
+        if kind == "submit":
+            assert app.post("/_quirk/app/event", wire)[0] == 204
+            assert app.next()["events"][0]["payload"] == event["payload"]
+            assert app.event("draft", {}, step=step["step"])[0] == 409
+            assert app.snapshot()["draft"] == draft
+            app.step(APPROACHES)
+            assert app.post("/_quirk/app/event", wire)[0] == 200
+            assert len(app.next()["events"]) == 1
+        else:
+            assert app.post("/_quirk/app/event", wire)[0] == 204
+            assert app.snapshot()["draft"] == event["payload"]
+            assert app.event("draft", draft, step=step["step"])[0] == 204
 
 
 def test_continue_is_accepted_before_any_step_exists(app: App) -> None:

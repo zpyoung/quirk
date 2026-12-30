@@ -9,7 +9,6 @@
   "version-missing.json": "v",
   "bad-stage.json": "stage",
   "empty-title.json": "title",
-  "five-questions.json": "questions",
   "zero-questions.json": "questions",
   "single-one-option.json": "questions[0].options",
   "single-five-options.json": "questions[0].options",

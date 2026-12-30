@@ -30,6 +30,17 @@ def load(path: Path) -> object:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@pytest.mark.parametrize("size", [1, 5, 18])
+def test_round_sizes_and_context(size):
+    raw = load(FIXTURES / "valid" / "questions-frontier.json")
+    raw["questions"] = raw["questions"][:size]
+    assert len(validate_step(raw)["questions"]) == size
+    raw["questions"][0]["context"] = {"not": "plain text"}
+    with pytest.raises(StepError) as exc:
+        validate_step(raw)
+    assert exc.value.field == "questions[0].context"
+
+
 def test_contract_constants():
     assert STAGES == ("context", "gray-areas", "questions", "approaches", "ux-review", "design", "spec", "hand-off")
     assert issubclass(StepError, ValueError)
