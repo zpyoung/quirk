@@ -1,18 +1,14 @@
 # Live View Protocol
 
-The live view shows an SDD run in the visual companion's browser tab. SDD reports what it already
-does and relays questions and tab actions. It never changes scheduling, retries, gates or review.
-Telemetry calls may fail without changing SDD scheduling. This never waives required project
-acceptance: an unavailable Storybook review/comparison remains blocked, not passed; follow the
-[operational reference](../brainstorming/references/storybook.md).
+The companion shows SDD progress and relays questions and actions. Telemetry failures never
+change scheduling, retries or review gates. An unavailable Storybook check still blocks acceptance.
 
 `$COMPANION` is `<skills dir>/writing-html-artifacts/scripts/companion.py`; quote it. Every
 subcommand prints one JSON object. Ignore a `{"dropped": ...}` result from `report`.
 
 ## 1. Opt out
 
-With `--no-view` in the skill arguments, start nothing and call no companion subcommand. The flag
-never reaches the companion. Questions use the Failure routing gate in SKILL.md unchanged.
+With `--no-view`, make no companion calls. Use SKILL.md’s Failure routing for questions.
 
 ## 2. Find or create the session
 
@@ -131,8 +127,7 @@ python3 "$COMPANION" answer "$SESSION" "$QID" --source sdd --pick "$DEFAULT"
 
 ## 6. Listen for tab actions
 
-Keep one background listener for the whole run, so a tab action wakes the orchestrator. Restart it
-with the latest cursor each time it returns.
+Use one background listener. Handle all events before restarting it with the returned cursor.
 
 COMMAND:
 ```bash
@@ -150,38 +145,14 @@ Apply each `run-stop` and `run-retry` event at the next scheduling pass. Report 
   count against that budget.
 - Decline with a `reason` when the task has already passed, or the run has ended.
 
-### Storybook app checks (same listener and cursor)
-
-During app verification, follow the [capture/compare operational reference](../brainstorming/references/storybook.md#6-verify-the-built-app-in-both-execution-paths)
-to register the comparison bundle and publish a `storybook-review` step. An open review takes
-precedence over the run view (not explicit diff/findings pages); the run resumes after submit.
-Do not create another `next` consumer: consume ordinary `comment` and `submit` events from this
-same listener, route by the step/revision, and advance its one cursor after handling all events.
-These are review events, not `run-stop`/`run-retry`; they do not alter scheduling or retry budgets.
-
-- Reply to `story:<revision>/<case>/<variant>/x<X>-y<Y>` pins with the normal `reply` command in
-  their original thread, after the last user message. Preserve older frozen tuples and feedback.
-- On an accepted `{verdict, comment?}` submit, `continue` requires complete matches; `restore`
-  restores the approved view and reruns comparison; `revise` reopens affected design for explicit
-  new approval/export and scoped `--previous`/`--updated` verification; `retry` makes a fresh
-  capture/step, never overwrites evidence. Use the same routing for review-mode `looks-right`,
-  `needs-changes`, `offline` and `skip` during reapproval; only a server-accepted ready review
-  grants an export. Follow the [review protocol](../brainstorming/references/storybook.md#4-register-review-and-export-approval).
-- Report case/view/count progress via the existing run `report` status. Missing assets/browser,
-  incompatible environment or unstable views stay unverified and block project acceptance;
-  keep behavior testing separate. Never turn a failed UI call into a successful visual gate.
-
-If the previous companion stopped, restart it or use a fresh local companion and print its URL.
-Outside the run view use a separate local companion and that same protocol, not a weaker review.
-With `--no-view`, make no automatic companion calls; offer explicit separate review instead.
-If no UI is reachable, preserve blocked local report/images and present them through the normal
-fallback. Changes still need explicit visual review; offline/Skip grants no exact approval.
-This adds project handoff behavior only, not changes to this run's backend, scheduler or review.
+Route `storybook-review` comments and submits by step and revision through this same listener.
+Follow the [Storybook protocol](../brainstorming/references/storybook.md#6-verify-the-built-app-in-both-execution-paths).
+A capture retry is not a task retry.
 
 ## 7. End
 
-After Step 10, report `run-end` `{outcome: "clean", "blocked" or "stopped", next_step?: "merge",
-"pr" or "keep"}`. Do not run `stop`: the server stays up so the tab keeps the summary readable.
+After Step 10, report `run-end` with `outcome` (clean, blocked or stopped) and optional `next_step`
+(merge, pr or keep). Leave the server running so the summary stays readable.
 
 COMMAND:
 ```bash
