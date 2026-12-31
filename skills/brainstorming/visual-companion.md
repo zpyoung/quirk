@@ -162,7 +162,9 @@ Each decision is `{id, stage, area, label, value, status, note?, kind?, depends_
 
 ## Storybook review
 
-For trusted web-project UI work, default to actual local Storybook when available. Follow the
+For trusted web projects, use the user's local Storybook UI. Share a direct manager link in chat
+before capture; **Open in local Storybook** follows the selected story and variant during review.
+The embedded canvas is for checking viewport size, not a replacement for the manager. Follow the
 [single operational reference](references/storybook.md) for `story-workspace.py` inspection,
 setup questions/consent, isolated preparation, static preview, capture, `storybook` registration,
 `storybook-review`, and `storybook-export`. Keep Offline and Skip available. Before images exist,

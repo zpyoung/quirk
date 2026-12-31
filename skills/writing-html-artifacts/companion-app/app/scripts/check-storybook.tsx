@@ -22,7 +22,7 @@ assert.match(html, /Preparing review/, 'report loading must be explicit, not a b
 assert.match(html, /Skip review/, 'Skip must remain available while resources are unavailable')
 
 const variants = model.DEFAULT_VARIANTS
-const inventory = [{ id: 'editor', screen: 'Document editor', state: 'Saved', storyId: 'editor--saved', ready: '[data-state="saved"]', proposed: ['Save status'], variants: [{ id: 'night', width: 800, height: 600, theme: 'night', globals: 'theme:night', themeReady: '.theme-night' }] }]
+const inventory = [{ id: 'editor', screen: 'Document editor', state: 'Saved', storyId: 'editor--saved', ready: '[data-state="saved"]', proposed: ['Save status'], variants: [{ id: 'night', width: 800, height: 600, theme: 'night', args: 'label:Save changes;disabled:false', globals: 'theme:night', themeReady: '.theme-night' }] }]
 const digest = 'a'.repeat(64)
 const makeReport = (): model.StoryReport => ({ v: 1, revision: 'r1', mode: 'review', origin: 'http://127.0.0.1:6111', environment: 'Chrome 130 · macOS · en-US · UTC · scale 1 · reduced motion', inventory: structuredClone(inventory), views: structuredClone(model.caseVariants(inventory[0])).map((variant) => ({ id: inventory[0].id, screen: inventory[0].screen, state: inventory[0].state, storyId: inventory[0].storyId, ready: inventory[0].ready, proposed: inventory[0].proposed, variant, storyPath: model.storyPath(inventory[0], variant), status: 'ready', expected: digest })) })
 const parse = (raw: unknown) => model.parseReport(raw, 'r1', 'http://127.0.0.1:6112')
@@ -188,6 +188,25 @@ try {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.getByText('Live example ready · interactions use sample data', { exact: true }).waitFor()
   assert.equal(await button('Looks right').isDisabled(), true, 'live interaction does not inspect hidden captures')
+  const manager = page.getByRole('link', { name: 'Open in local Storybook' })
+  assert.equal(await manager.getAttribute('href'), `${servedReport.origin}/?path=/story/editor--saved`)
+  await page.getByLabel('View', { exact: true }).selectOption('night')
+  const opened = context.waitForEvent('page')
+  await manager.click()
+  const storybook = await opened
+  await storybook.waitForLoadState()
+  const target = new URL(storybook.url())
+  assert.equal(target.origin, servedReport.origin)
+  assert.equal(target.pathname, '/')
+  assert.equal(target.hash, '')
+  assert.deepEqual([...target.searchParams], [
+    ['path', '/story/editor--saved'], ['args', 'label:Save changes;disabled:false'], ['globals', 'theme:night'],
+  ])
+  assert.deepEqual(await storybook.evaluate(() => [window.opener, document.referrer]), [null, ''])
+  await storybook.close()
+  assert.equal(await button('Looks right').isDisabled(), true, 'opening Storybook is not approval')
+  await page.getByLabel('View', { exact: true }).selectOption('desktop')
+  await page.getByText('Live example ready · interactions use sample data', { exact: true }).waitFor()
   const frame = page.locator('iframe')
   assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts allow-same-origin')
   assert.equal(await frame.getAttribute('referrerpolicy'), 'no-referrer')
@@ -250,6 +269,7 @@ try {
   servedReport = { ...servedReport, mode: 'compare', views: servedReport.views.map((v, i) => ({ ...v, actual: v.expected, status: i === 1 ? 'changed' : 'match', changedPixels: i === 1 ? 1 : 0, ...(i === 1 ? { diff: v.expected } : {}) })) }
   await page.evaluate(() => (window as any).mount([], true))
   await page.getByRole('heading', { name: 'App comparison', exact: true }).waitFor()
+  assert.equal(await manager.count(), 0, 'app comparison does not require a running Storybook')
   assert.equal(await button('Continue').isDisabled(), true)
   await page.getByLabel('View', { exact: true }).selectOption('mobile')
   await page.getByAltText('Difference highlight').waitFor()
@@ -286,6 +306,7 @@ try {
   reportError = true
   await page.evaluate(() => (window as any).mount([], true))
   await page.getByText('Review evidence unavailable', { exact: true }).waitFor()
+  assert.equal(await manager.count(), 0, 'never link to the previous revision on a report error')
   await button('Use offline review').click()
   assert.equal((await page.evaluate(() => (window as any).events.at(-1))).verdict, 'offline')
   assert.deepEqual(browserErrors, [], 'the real view must render without runtime errors')

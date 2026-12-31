@@ -39,6 +39,15 @@ export function StorybookView(props: Props) {
 
 interface PanelProps extends Props { report: StoryReport | null; loading?: boolean; error?: string | null; reload?(): void }
 
+// Use the validated local build, not the canvas URL with its companion-only readiness fragment.
+function managerURL(report: StoryReport, view: StoryView) {
+  const url = new URL(`/?path=/story/${view.storyId}`, report.origin)
+  const { args, globals } = view.variant
+  if (args !== undefined) url.searchParams.set('args', args)
+  if (globals !== undefined) url.searchParams.set('globals', globals)
+  return url.href
+}
+
 /** The real report-driven view, also used directly by the focused protocol checks. */
 export function StorybookPanel({ step, changed, token, actions, threads = [], report, loading = false, error = null, reload }: PanelProps) {
   const uid = useId()
@@ -102,6 +111,10 @@ export function StorybookPanel({ step, changed, token, actions, threads = [], re
         </div>
         <div className="sb-meta"><strong>{view.screen} / {view.state}</strong><span>Story: {view.storyId}</span><span>{view.variant.width} × {view.variant.height} CSS px · {view.variant.theme}</span><span>Status: {view.status}</span></div>
         {view.proposed.length ? <p className="sb-proposed"><strong>Proposed UI:</strong> {view.proposed.join(', ')}</p> : <p className="sb-muted">No proposed components listed for this example.</p>}
+        {activeReport?.mode === 'review' && <div className="sb-manager">
+          <a href={managerURL(activeReport, view)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open in local Storybook</a>
+          <span className="sb-muted">Explore stories and controls in a new tab. Return here to comment on and approve the captured views.</span>
+        </div>}
         {view.status === 'unverified' ? <div className="sb-notice sb-warning" role="alert"><strong>{compare ? 'Comparison unverified' : 'Capture failed'}</strong><p>{view.error}</p>{view.expected ? <p>Last good image is read-only, not approval of this attempt.</p> : <p>No image is available for this view.</p>}{verdict('retry', 'Retry captures')}</div> : null}
         <details className="sb-conditions"><summary>Capture conditions</summary><p>{report.environment}</p><p>Ready marker: <code>{view.ready}</code></p>{view.variant.themeReady ? <p>Theme marker: <code>{view.variant.themeReady}</code></p> : null}<p>Story path: <code>{view.storyPath}</code></p></details>
         {compare ? <>

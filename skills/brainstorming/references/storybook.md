@@ -24,7 +24,10 @@ scripts, lockfile, Storybook config, actual views, shell, fixtures and fonts; de
 or a component name alone prove neither installed Storybook nor supported states. Check local
 packages and the static build's `/index.json` before claiming availability.
 
-- With local Storybook, default to Story preview; still offer Offline review and Skip review.
+- For prototyping, always use the project's installed Storybook on the user's device. Give the user
+  its full manager UI, including the sidebar and configured addons. A hosted build, a remote
+  agent's loopback address, an isolated canvas, or screenshots alone do not meet this requirement.
+  If the user cannot reach local Storybook, explain why and offer local setup, Offline sketch or Skip.
 - Without setup, publish an existing `questions` step offering **Prepare temporary review copy**,
   **Offline sketch**, and **Skip review**. Explain the exact checkout path, package changes,
   install/build/serve commands, dependencies, ports and cleanup **before asking permission**.
@@ -69,17 +72,32 @@ ready. Fonts and images must settle. For non-default themes set Storybook `globa
 
 Build static Storybook with the project's discovered command. For example, **only if inspection
 confirms this script and option**, `pnpm --dir "$COPY" run build-storybook --output-dir "$STATIC"`.
-`STATIC` must contain `index.json` and `iframe.html`. Start the app-mode companion using the
-[normal protocol](../visual-companion.md#starting-the-session), take its returned loopback origin
-as `COMPANION_ORIGIN`, and choose a different free port for Storybook:
+Build the full manager, not a preview-only build. `STATIC` must contain `index.html`, `index.json`
+and `iframe.html`. Start the app-mode companion using the [normal protocol](../visual-companion.md#starting-the-session),
+take its returned loopback origin as `COMPANION_ORIGIN`, and choose a different free port for Storybook:
 
 ```bash
 node "$S/verify/story-preview.mjs" "$STATIC" --port 6011 --companion "$COMPANION_ORIGIN"
 ```
 
-Serve the trusted static build only; never weaken a Storybook dev server's security. Preview binds
-loopback, restricts assets/network to self and frame ancestors to that exact companion origin.
-Keep tokens out of story URLs, referrers and messages. The companion mounts a separate-origin,
+**Share the interactive prototype before capturing it.** From the returned `url` and the story ID
+in `/index.json`, give the user a direct link such as
+`http://127.0.0.1:6011/?path=/story/checkout--declined` via `say` or the terminal. Append the
+selected variant's URL-encoded `args` and `globals` if present. Verify that the sidebar selects
+the intended story and the canvas accepts interaction. Invite the user to switch stories, try
+configured Controls and exercise sample actions. Keep this server running while they explore,
+including during revisions. If a control change should become part of the design, save it as a
+named case or variant and capture a fresh revision. Interactive changes alone never update evidence.
+
+For terminal-only exploration without a companion, use the installed project's reviewed
+loopback-only Storybook command with consent, or reuse its already-running local manager if it
+serves these exact drafts. Share and check the same manager link. Do not guess the port, start
+a public listener or stop a server you didn't start. Exact approval still needs the companion.
+
+For companion review, serve the trusted static build only; never weaken a Storybook dev server's
+security. Preview binds loopback and restricts assets/network to self. The local manager and the
+exact companion origin can frame the story canvas. Keep tokens out of story URLs, referrers and
+messages. The companion mounts a separate-origin,
 true-size sandboxed product frame. Live paths append `#quirk=<encodeURIComponent(view.ready)>`;
 the injected bridge, not iframe load, establishes readiness. It emits `quirk-story-ready` with
 `path: location.pathname+location.search` to the exact companion origin after settling, then a
@@ -158,7 +176,9 @@ python3 "$COMPANION" next "$SESSION" --after "$CURSOR" --timeout 1800
 
 Registration atomically pins a private copy and does **not** publish a step. A step binds one
 registered current revision. Commands emit one JSON object, exit 0 success/2 invalid input.
-Inspect the live named example, then switch to immutable Approval images to comment. Review every
+Use **Open in local Storybook** to explore the selected example in a separate tab. Use the
+companion's fixed-size preview to check the requested viewport, then switch to immutable
+Approval images to comment. Review every
 state/variant; no incomplete-coverage override. Read public evidence through the protected
 `/_quirk/storybook/<revision>/report.json` and `images/<digest>.png` endpoints, never source files.
 

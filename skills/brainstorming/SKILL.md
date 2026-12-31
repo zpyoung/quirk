@@ -31,7 +31,7 @@ You MUST create a task for each of these items and complete them in order:
 6. **Confirm discovery coverage** — complete the [Essential six](references/essential-coverage.md), settle all in-scope behavior and unknowns, and get confirmation of the recap. Only after the six may the user initiate a fast-track for stated defaults.
 7. **Dispatch option-validation research** (when proposing approaches) — one research agent per candidate option, in parallel
 8. **Propose 2-3 approaches** — side by side on screen, with trade-offs, citing research findings, your recommendation
-9. **Run the UX review (UI work only)** — after the approach pick and before design sections, default to actual project stories in an isolated local copy when Storybook is available; offer offline sketch or Skip throughout. Ask before setup if needed. Follow the [Storybook operational reference](references/storybook.md) or the separate [offline mock loop](references/ux-review.md). At detection, record a `ux-review` decision via `decide` so the rail gains the stage. Other work skips it.
+9. **Run the UX review (UI work only)** — after the approach pick, give the user a direct link to the selected story in the project's **full Storybook UI on their device**. Use an isolated local copy, ask before setup, and keep Offline sketch and Skip available. Follow the [Storybook operational reference](references/storybook.md) or the separate [offline mock loop](references/ux-review.md). At detection, record a `ux-review` decision via `decide` so the rail gains the stage. Other work skips it.
 10. **Present design** — one section per screen (short ones may share), get user approval on each before the next
 11. **Write logic spec** — follow **quirk:writing-specs**: ask once, on screen, whether to use markdown (the default) or interactive; use [logic-spec.md](../writing-specs/logic-spec.md) for markdown or [interactive-logic-spec.md](../writing-specs/interactive-logic-spec.md) for interactive.
 12. **User reviews written spec** — stage under the session using the final slug; publish and commit only after Markdown Sign off or the interactive page's signed stage-2 export.
@@ -275,7 +275,7 @@ Watch for "also add", "we should also", "what about adding", "could we also", "i
 
 **Running the UX review (UI work only):**
 
-- Right after the approach pick, use [Storybook review](references/storybook.md) by default when locally available, with the actual shell and named sample states in an isolated copy. Ask before missing setup, and keep offline or Skip available. The separate [offline loop](references/ux-review.md) retains its neutral mock rules. Reply to every pin and retry with fresh immutable revisions; the rounds have no cap.
+- For every Storybook prototype, start the [local project Storybook](references/storybook.md) and share its manager link as soon as it's usable. The user should be able to switch stories and interact with them before capture. A canvas-only URL, screenshot or hosted Storybook is not a substitute. Keep the server running through review. Ask before missing setup, and keep [offline sketch](references/ux-review.md) or Skip available. Reply to every pin and retry with fresh immutable revisions; the rounds have no cap.
 - Design sections cite screens by name. Material gaps from pins go back to discovery and affect only the relevant mock states and design sections.
 
 **Presenting the design:**
@@ -329,7 +329,7 @@ Do not proceed past the rubric's user review gate until the user approves.
 
 The same discovery and approval gates apply in `--terminal` and fallback. Present the whole ready round across topics through `orca ask` (see the `orca-ask` skill) or `AskUserQuestion`; split it only to fit the actual tool limits. Keep the original ready set until the round ends; do not insert dependent questions mid-round. Use the same context, stakes, concrete options and skip/hold rules. Persist decisions through `decide`, which works without a server. Present approaches and design sections conversationally and ask the execution pick after final spec sign-off. Review staged Markdown conversationally; interactive specs use their local two-stage page.
 
-For UI work without a reachable companion, use the [offline terminal loop](references/ux-review.md#terminal-flow). This grants no exact Storybook approval. If the user requests a separate reachable local companion, follow the [Storybook protocol](references/storybook.md), including setup consent and frozen approval; never turn an unavailable UI into a pass.
+Without a reachable companion, still print the [local Storybook manager link](references/storybook.md#2-author-reproducible-project-cases-and-serve) for interactive prototyping when available. Use the [offline terminal loop](references/ux-review.md#terminal-flow) for sketch review or Skip. Exploring stories alone grants no exact approval. If the user requests a separate reachable local companion, follow the [Storybook protocol](references/storybook.md), including setup consent and frozen approval.
 
 The adhd offer, its own call (skipped on truly trivial work):
 

@@ -115,6 +115,43 @@ function rawRequest(port, target, host=`127.0.0.1:${port}`) {
     });req.on('error',reject);
   });
 }
+test('static preview requires both Storybook entry points before listening', async t=>{
+  const {dir,origin}=await fixture(t);
+  const root=path.join(dir,'static');await mkdir(root);
+  for(const [present,missing] of [['iframe.html','index.html'],['index.html','iframe.html']]) {
+    await writeFile(path.join(root,present),'<!doctype html>');
+    await assert.rejects(async()=>{
+      const preview=await startPreview(root,{port:0,companion:origin});
+      await new Promise(r=>preview.close(r));
+    },new RegExp(`missing.*${missing.replace('.','\\.')}`,'i'));
+    await rm(path.join(root,present));
+  }
+});
+
+test('local Storybook manager opens an interactive canvas under the preview CSP', {timeout:40000}, async t=>{
+  const {dir,origin}=await fixture(t);
+  const root=path.join(dir,'static');await mkdir(root);
+  await writeFile(path.join(root,'index.html'),`<!doctype html>
+    <h1>Storybook</h1><iframe title="Canvas"></iframe><script>
+    const story = new URLSearchParams(location.search).get('path').split('/').pop();
+    document.querySelector('iframe').src = '/iframe.html?id=' + encodeURIComponent(story) + '&viewMode=story';
+    </script>`);
+  await writeFile(path.join(root,'iframe.html'),`<!doctype html>
+    <button hidden>Ready</button><script>
+    const button = document.querySelector('button');
+    button.hidden = new URLSearchParams(location.search).get('id') !== 'checkout-ready';
+    button.addEventListener('click', () => button.textContent = 'Confirmed');
+    </script>`);
+  const preview=await startPreview(root,{port:0,companion:origin});
+  t.after(()=>new Promise(r=>preview.close(r)));
+  const browser=await launchBrowser();t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.goto(`http://127.0.0.1:${preview.address().port}/?path=/story/checkout-ready`);
+  const button=page.frameLocator('iframe[title="Canvas"]').getByRole('button',{name:'Ready'});
+  await button.click({timeout:3000});
+  await page.frameLocator('iframe[title="Canvas"]').getByRole('button',{name:'Confirmed'}).waitFor({timeout:3000});
+});
+
 test('static preview rejects protected paths and foreign hosts; bridge stays live after marker removal', {timeout:40000}, async t=>{
   const {dir,origin}=await fixture(t);
   const root=path.join(dir,'static');await mkdir(root);
@@ -129,7 +166,7 @@ test('static preview rejects protected paths and foreign hosts; bridge stays liv
   const served=await rawRequest(port,'/iframe.html');
   assert.equal(served.status,200);
   assert.equal(served.headers['referrer-policy'],'no-referrer');
-  assert.match(served.headers['content-security-policy'],new RegExp(`frame-ancestors ${origin.replaceAll('.','\\.')}`));
+  assert.equal(served.headers['content-security-policy'].split('; ').find(d=>d.startsWith('frame-ancestors ')),`frame-ancestors 'self' ${origin}`);
   for(const target of ['/../view.js','/%2e%2e/view.js','/escape.js','/.env','/%2eenv','/leak.map','/missing/','/%00','/a%5c..%5cview.js']) {
     assert.ok((await rawRequest(port,target)).status>=400,target);
   }
