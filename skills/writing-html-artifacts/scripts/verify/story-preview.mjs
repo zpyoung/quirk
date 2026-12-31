@@ -7,6 +7,8 @@ import {pathToFileURL} from 'node:url';
 import {decodeText, origin, requireThat, safeFile} from './story-images.mjs';
 
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.svg':'image/svg+xml','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.otf':'font/otf','.avif':'image/avif','.wasm':'application/wasm'};
+const MAX_ASSET_BYTES=64*1024*1024;
+class InvalidStorybookBuild extends Error {}
 function bridge(companion) {
   return `<script data-quirk-story-bridge>(function(){
     if(!location.hash.startsWith('#quirk='))return;
@@ -46,10 +48,20 @@ export async function startPreview(directory,{port,companion}) {
   const root=path.resolve(directory),stat=await lstat(root);
   requireThat(stat.isDirectory()&&!stat.isSymbolicLink(),'Static root must be a directory, not a symlink');
   requireThat(await realpath(root)===root,'Static root may not contain symlinks');
+  for(const entry of ['index.html','iframe.html']) {
+    const file=await lstat(path.join(root,entry)).catch(error=>{
+      if(error.code!=='ENOENT') throw error;
+      return null;
+    });
+    if(!file?.isFile()||file.size>MAX_ASSET_BYTES) {
+      throw new InvalidStorybookBuild(`Storybook build is missing a usable ${entry}; build the full Storybook with its manager and canvas`);
+    }
+  }
+  const policy="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'";
   const server=http.createServer(async(req,res)=>{
     const bound=server.address().port;
     const headers={
-      'Content-Security-Policy':`default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors ${canonicalCompanion}`,
+      'Content-Security-Policy':`${policy}; frame-ancestors ${canonicalCompanion}`,
       'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Cache-Control':'no-store',
       'Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
       'Cross-Origin-Resource-Policy':'cross-origin',
@@ -67,10 +79,11 @@ export async function startPreview(directory,{port,companion}) {
       requireThat(parts.every((p,i)=>p&&!p.startsWith('.')||p===''&&i===parts.length-1),'Protected path');
       const relative=parts.join('/')+(decoded.endsWith('/')?'index.html':'');
       const ext=path.extname(relative).toLowerCase();requireThat(Object.hasOwn(MIME,ext),'Unsupported asset');
-      let bytes=await safeFile(root,relative,64*1024*1024);
+      let bytes=await safeFile(root,relative,MAX_ASSET_BYTES);
       if(relative==='iframe.html') {
         const html=decodeText(bytes),script=bridge(canonicalCompanion);
         bytes=Buffer.from(/<\/body\s*>/i.test(html)?html.replace(/<\/body\s*>/i,()=>script+'</body>'):html+script);
+        headers['Content-Security-Policy']=`${policy}; frame-ancestors 'self' ${canonicalCompanion}`;
       }
       res.writeHead(200,{...headers,'Content-Type':MIME[ext],'Content-Length':bytes.length});
       res.end(req.method==='HEAD'?undefined:bytes);
@@ -90,5 +103,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1]
     const server=await startPreview(directory,{port:Number(portValue),companion});
     console.log(JSON.stringify({host:'127.0.0.1',port:server.address().port,url:`http://127.0.0.1:${server.address().port}/`}));
     for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{server.closeAllConnections();server.close(()=>{process.exitCode=0;});});
-  } catch {console.log(JSON.stringify({error:'Invalid static preview configuration, unsafe directory or unavailable port'}));process.exitCode=2;}
+  } catch(error) {
+    console.log(JSON.stringify({error:error instanceof InvalidStorybookBuild?error.message:'Invalid static preview configuration, unsafe directory or unavailable port'}));
+    process.exitCode=2;
+  }
 }

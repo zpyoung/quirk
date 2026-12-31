@@ -14,6 +14,10 @@
 .sb-review button:disabled { opacity: .5; cursor: not-allowed; }
 .sb-review :focus-visible { outline: 2px solid #7760d0; outline-offset: 3px; }
 .sb-review button.sb-primary { background: #6047bd; color: #fff; border-color: #6047bd; }
+.sb-manager { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin: 1rem 0; }
+.sb-manager a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .55rem .85rem; border-radius: .45rem; color: #fff; background: var(--q-accent, #6047bd); text-decoration: none; }
+.sb-manager a:hover { text-decoration: underline; }
+.sb-manager span { flex: 1 1 18rem; }
 .sb-selectors { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: .75rem; margin: 1rem 0; }
 .sb-review label { display: block; font-size: .85rem; font-weight: 500; }
 .sb-review select, .sb-review textarea { display: block; width: 100%; font: inherit; color: inherit; background: var(--q-surface, transparent); border: 1px solid var(--sb-border); border-radius: .4rem; padding: .65rem; margin: .35rem 0 .75rem; min-height: 2.75rem; }
