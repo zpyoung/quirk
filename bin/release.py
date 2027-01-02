@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Cut a quirk release for one merged PR: stamp a CalVer version and prepend a CHANGELOG entry.
 
-Run by .github/workflows/release.yml. Reads the merged PR from the GitHub event
-JSON at $GITHUB_EVENT_PATH, writes the four release files in --root, and prints
-the new version. Committing and pushing are left to the caller.
+Run by .github/workflows/release.yml. Reads the merged PR from a GitHub API
+JSON file, writes the four release files in --root, and prints the new version.
+Committing and pushing are left to the caller.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from datetime import date
@@ -97,14 +96,11 @@ def prepend_changelog(path: Path, entry: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pr_json", type=Path, help="GitHub API pull request object, as a JSON file")
     parser.add_argument("--root", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
 
-    event_path = os.environ.get("GITHUB_EVENT_PATH")
-    if not event_path:
-        print("GITHUB_EVENT_PATH is not set", file=sys.stderr)
-        return 2
-    pr = json.loads(Path(event_path).read_text())["pull_request"]
+    pr = json.loads(args.pr_json.read_text())
 
     version = next_version(read_version(args.root), today())
     stamp(args.root, version)
