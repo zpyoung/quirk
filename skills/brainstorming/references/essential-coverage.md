@@ -1,13 +1,14 @@
 # Essential Coverage and the Fast-Track
 
-The coverage gate's reference: what must be established before design begins, and the one way a
-user may skip the rest.
+Cover all six items and get explicit recap confirmation before final design approval. The gate
+still precedes non-UI approach proposals. UI prototyping and iteration start earlier through
+[`quirk:design`](../SKILL.md#ui-experiments-start-as-soon-as-direction-is-known).
 
 This list exists to **generate questions**. It is never written into `logic.md` as a section, a
 checklist, or a score. A checklist the model is later measured against gets padded; one that can
 only emit questions to a human cannot be.
 
-## The Essential six
+## The Essential Six
 
 Reverse-engineered from what `logic.md`'s required sections cannot be written non-vacuously
 without. **This list is original** — it is not taken from research. Published completeness
@@ -34,14 +35,21 @@ user already told you is its own failure.
 
 ## Running the coverage gate
 
-After clarifying questions, before proposing approaches:
+Run these steps in order before proposing non-UI approaches or presenting the final UI design.
+Trying prototypes, choosing a visual variant or signing visual evidence does not clear this gate.
 
-1. Walk the six. For each, ask: *could I write its section right now without inventing anything?*
+1. Walk all six. For each, ask: *could I write its section right now without inventing anything?*
 2. For every item where the answer is no, that gap becomes a question.
 3. Ask the ready gaps alongside other ready questions, not as a separate questionnaire.
 4. When the six are covered, also check for unresolved in-scope behavior and unexplored unknowns.
    Inactive branches do not count. Skips are unresolved; name the blocker and resolve it or pause.
-5. Present a recap and wait for explicit confirmation before proposing approaches.
+5. Recap the outcomes, definitions, concrete examples, assumptions and exclusions. For UI, include
+   which surfaces are in scope and which the selected prototype covers. Wait for explicit
+   confirmation. When an approach, prototype or review exposes a material change, reopen the
+   affected questions and reconfirm the updated recap before proceeding.
+
+Recap confirmation is separate from final design approval and written spec sign-off. All three
+must be in place before invoking an execution skill.
 
 Every gate question is observable-level because the six are defined that way: each is about what the
 thing does and for whom, never how it is built. Hard constraints means the consumer-visible kind. An
@@ -51,8 +59,8 @@ toward coverage nor opens a gap, so it never blocks the gate.
 
 ## The fast-track
 
-**What it is.** The user electing to accept recommended defaults for everything still open, so
-design can start now.
+**What it is.** The user electing to accept recommended defaults for remaining questions that
+can be safely defaulted, so the final design can proceed sooner.
 
 **When it is legal.** Only once all six Essential items are covered. Below that, the fast-track is
 declined — name the specific items still open, ask them, and do not skip. Declining is not refusing
@@ -65,7 +73,8 @@ asking them so the instruction can be honored.
    already explicitly accepts that stated list. Do not waive an unknown or contradict settled
    answers. Recompute branches as defaults settle; newly relevant defaults need acceptance too.
 2. Record each accepted item as `<decision> — assumed — fast-tracked` in Decisions Locked and
-   persist it through `decide` with `status: "assumed"` and no hold.
+   [save it in the session decision list](frontier.md#saving-the-decision-list) with
+   `status: "assumed"` and no hold. Use `decide` only in initialized app mode.
 3. Resolve anything that could not safely be defaulted, then get confirmation of the recap.
    Neither design approval nor final written spec approval is waived.
 

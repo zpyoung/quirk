@@ -29,8 +29,8 @@ def test_terminal_opt_out_is_documented() -> None:
     assert "--terminal" in skill(), "SKILL.md does not document the --terminal opt-out"
 
 
-def test_checklist_step_3_starts_the_companion() -> None:
-    assert "Start the companion" in skill(), "checklist step 3 is not 'Start the companion'"
+def test_parent_starts_the_companion_at_kickoff() -> None:
+    assert "start SESSION --app" in skill()
 
 
 def test_app_mode_subcommands_are_named() -> None:

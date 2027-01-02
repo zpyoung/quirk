@@ -1,0 +1,16 @@
+{
+  "skill_name": "design",
+  "queries": [
+    {"query": "Show me two interactive directions for redesigning our whole issue tracker before we commit to one.", "should_trigger": true},
+    {"query": "Prototype the onboarding flow. We don't have Storybook.", "should_trigger": true},
+    {"query": "Resume yesterday's sidebar prototype and just make the filters more compact.", "should_trigger": true},
+    {"query": "Try B’s drawer on the current search prototype, but let me switch back to A.", "should_trigger": true},
+    {"query": "Review the three dashboard variants in Storybook and help me pick one.", "should_trigger": true},
+    {"query": "I want to try the new queue on a phone before we implement it. Can you make a clickable mockup?", "should_trigger": true},
+    {"query": "Finalize the checkout UI draft and tell me which states I still need to approve.", "should_trigger": true},
+    {"query": "Audit the shipped dashboard for accessibility issues, no new designs.", "should_trigger": false},
+    {"query": "Design a retry policy for the background indexer.", "should_trigger": false},
+    {"query": "Fix a Storybook startup error after upgrading Vite.", "should_trigger": false},
+    {"query": "Implement the approved filter toolbar in the production app using the signed-off spec.", "should_trigger": false}
+  ]
+}

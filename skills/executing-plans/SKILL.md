@@ -65,7 +65,7 @@ Step 0 is the first half of the stage that authors a tech spec when warranted, t
 
 When the logic spec has Screens acceptance (or interactive verification constraints), carry every
 named state/variant into UI task acceptance. For approved Storybook evidence, follow the
-[single operational reference](../brainstorming/references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code):
+[single operational reference](../design/references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code):
 load the spec-relative receipt, complete frozen bundle and safe sources; review/transplant the
 actual shared view as project code and retain runnable stories. Never ship demo actions or review
 controls. Compare the **actual built app route**, with the approved sample inputs and rendering
@@ -89,7 +89,7 @@ For each task:
 ### Step 3: Complete Development
 
 After all tasks complete and verified:
-- If a Storybook baseline exists, complete the [built-app comparison and recovery protocol](../brainstorming/references/storybook.md#6-verify-the-built-app-in-both-execution-paths). Use a fresh local companion if the previous one stopped. Restore mismatches or obtain explicit new visual approval and recheck; preserve blocked local evidence if no UI is reachable. Missing/unverified results never pass. Keep behavior tests separate.
+- If a Storybook baseline exists, complete the [built-app comparison and recovery protocol](../design/references/storybook.md#6-verify-the-built-app-in-both-execution-paths). Use a fresh local companion if the previous one stopped. Restore mismatches or obtain explicit new visual approval and recheck; preserve blocked local evidence if no UI is reachable. Missing/unverified results never pass. Keep behavior tests separate.
 - Announce: "I'm using the finishing-a-development-branch skill to complete this work."
 - **REQUIRED SUB-SKILL:** Use quirk:finishing-a-development-branch
 - Follow that skill to verify tests, present options, execute choice

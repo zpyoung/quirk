@@ -1,6 +1,6 @@
 ---
 name: interface-design
-description: Use when the user wants product UI built, reviewed or refined in their own codebase so it looks decided rather than defaulted - dashboards, admin panels, tools, settings pages, data views, docs and other reading surfaces, and native iOS or Android screens. Covers the verbs build, review, audit, critique, polish and refine, named refine moves such as quieter, bolder, typeset, harden or distill, and cleaning up UI slop. Not for marketing or landing pages, HTML pages quirk generates (use writing-html-artifacts), or scaffolded mini apps (use building-mini-apps).
+description: Use when the user wants product UI built, reviewed or refined in their own codebase so it looks decided rather than defaulted - dashboards, admin panels, tools, settings pages, data views, docs and other reading surfaces, and native iOS or Android screens. Covers the verbs build, review, audit, critique, polish and refine, named refine moves such as quieter, bolder, typeset, harden or distill, and cleaning up UI slop. For interactive prototypes and comparing UI alternatives before implementation, use quirk:design. Not for marketing or landing pages, HTML pages quirk generates (use writing-html-artifacts), or scaffolded mini apps (use building-mini-apps).
 ---
 
 # Interface design

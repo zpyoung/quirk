@@ -194,7 +194,7 @@ believes that.
 
 When the logic spec has Screens acceptance (or interactive verification constraints), each UI
 task carries its named states/variants into acceptance. For approved Storybook evidence, follow the
-[single operational reference](../brainstorming/references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code):
+[single operational reference](../design/references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code):
 load the spec-relative receipt and full frozen bundle, review/transplant safe sources as actual
 project code, and retain runnable stories without shipping demo actions or review controls.
 Require the same capture command's **actual built app route** comparison with approved sample
@@ -205,7 +205,7 @@ A departure note is not visual approval. Keep behavior tests separate.
 
 During app checks route `storybook-review` comments/submits through the existing listener/cursor
 per [live-view.md](live-view.md#6-listen-for-tab-actions). Outside the run view use the same
-[comparison protocol](../brainstorming/references/storybook.md#6-verify-the-built-app-in-both-execution-paths)
+[comparison protocol](../design/references/storybook.md#6-verify-the-built-app-in-both-execution-paths)
 with a separate local companion if needed (respect `--no-view`). If no view is reachable, retain
 a blocked result and present local evidence; an unavailable UI never grants a pass or permission
 for changes. These are future project acceptance instructions, not changes to this skill's running

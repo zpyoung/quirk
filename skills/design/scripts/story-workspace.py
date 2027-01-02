@@ -154,7 +154,7 @@ def prepare(project, dest):
         shutil.rmtree(dest)
         raise
     return {"project": str(project), "destination": str(dest), "revision": revision,
-            "detached": True, "note": "No setup ran. Remove only this temporary copy after exporting approval and sources."}
+            "detached": True, "note": "No setup ran. Keep editable drafts until preserved or explicitly discarded."}
 
 
 class Parser(argparse.ArgumentParser):
