@@ -46,6 +46,14 @@
       "should_trigger": true
     },
     {
+      "query": "Merge this stack one PR at a time and rebase as needed. You handle it directly.",
+      "should_trigger": true
+    },
+    {
+      "query": "Ignore CI for now and merge the bottom PR of my stack yourself",
+      "should_trigger": true
+    },
+    {
       "query": "The bottom PR in my stack was squash-merged and the next PR still targets the old branch",
       "should_trigger": true
     },

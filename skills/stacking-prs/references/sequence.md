@@ -2,7 +2,7 @@
 
 This is the Sequence path of the stacking-prs skill. A sequence is a set of PRs/MRs that all target trunk, where each one is safe to merge and deploy on its own, and the MRs open at the same time can merge in any order. Reviewers can work on all of them at once, and approvals survive because no MR changes its target. The router (`../SKILL.md`) has already run `stack.sh`, so its JSON (`forge`, `trunk`, `sequence`, `warnings`) is the input here. A branch that can't be cut into independent slices falls back to a stack, whole or for one dependent pair, and that part runs [Split](split.md) unchanged.
 
-Nothing here touches git until the user approves the plan. Every rewrite gets a `backup/<branch>_<timestamp>` branch first, every push uses `--force-with-lease --force-if-includes`, and the user does the merging.
+Stay within the user's approved scope. Every rewrite gets a `backup/<branch>_<timestamp>` branch first, and every force push uses `--force-with-lease --force-if-includes`.
 
 ## Recommend a shape
 
@@ -172,13 +172,11 @@ When Step 0 shows a `sequence`, the router has printed the map and the user pick
 
 ## Land a sequence
 
-The user merges. The skill never runs a merge command, and it checks before the merge and syncs after. Any MR open at the same time can be merged first, so run the checks on whichever one the user picks.
+Apply [merge authorization](land.md#merge-authorization) and the [pre-merge checks](land.md#pre-merge-checks-on-the-bottom-pr) to the selected MR. Independent MRs can land in any order. Require `base == trunk` instead of checking stack position. For a stacked pair, use [Land](land.md).
 
-Run today's [pre-merge checks](land.md#pre-merge-checks-on-the-bottom-pr) on that MR: CI, review, up to date and not a draft. In place of the bottom check, require `base == trunk`. List every blocker in one message and stop. The second half of a stacked pair isn't ready until its first half has merged, so send that to [Land](land.md) instead.
+Mention earlier open steps without blocking. Report readiness unless the user requested a merge; if authorized, [merge the selected MR](land.md#execute-the-merge).
 
-When the checks pass, say the MR is ready. If an earlier step is still open, add a warning that this merges before it, for example "MR 3 (wiring) merges before MR 2 (dark code)". The warning doesn't block. The user decides.
-
-After the user says it merged:
+After the forge confirms the merge:
 
 1. Fetch and re-read with `stack.sh`.
 2. Refresh the sequence map in every remaining header, with the merged row marked, so the headers stay true. Show the plan and get approval before editing.
