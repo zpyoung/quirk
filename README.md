@@ -6,13 +6,24 @@ Version: **2026.7.9**
 
 ## What ships
 
-- **33 skills** under `skills/` covering TDD, systematic debugging, brainstorming (which produces a logic spec), deep-research/brainstorming exploration (with a `--involve` user-inclusion dial: checkpoints, mid-run steering, and idea-gate co-creation), divergent ideation, the two-document spec rubric (logic spec + tech spec) and plan writing, scannable-prose revision, code review, a full multi-lens pre-merge review for GitHub and GitLab, adversarial review (typed profiles, a promote/refute two-stage, and an evidence gate), parallel agent dispatch, guided bug/feature/code-change filing with provenance-marked artifacts, gating simplification behind a correctness check, driving web, Electron, and native macOS apps like a user with a no-false-pass guard script, making local MP4 videos from a brief with a checked render and a review page, explaining a PR, MR, diff or technical design to reviewers as a cited explainer page with optional videos, shrinking a PR, MR, diff or directory to fewer tokens behind frozen behavior checks and a capability scope gate, designing, reviewing and refining product UI so it looks decided, and more.
+- **34 skills** under `skills/` covering TDD, systematic debugging, brainstorming (which produces a logic spec), deep-research/brainstorming exploration (with a `--involve` user-inclusion dial: checkpoints, mid-run steering, and idea-gate co-creation), divergent ideation, the two-document spec rubric (logic spec + tech spec) and plan writing, scannable-prose revision, code review, a full multi-lens pre-merge review for GitHub and GitLab, adversarial review (typed profiles, a promote/refute two-stage, and an evidence gate), parallel agent dispatch, guided bug/feature/code-change filing with provenance-marked artifacts, gating simplification behind a correctness check, driving web, Electron, and native macOS apps like a user with a no-false-pass guard script, making local MP4 videos from a brief with a checked render and a review page, explaining a PR, MR, diff or technical design to reviewers as a cited explainer page with optional videos, shrinking a PR, MR, diff or directory to fewer tokens behind frozen behavior checks and a capability scope gate, designing, reviewing and refining product UI so it looks decided, and more.
 - **building-mini-apps** scaffolds a small local React app from proven interaction patterns (list-peek, action-palette, view-switcher and others) through a local shadcn registry.
 - **Typed artifacts** (added in 5.1.0) — surface-routing for observations Claude cannot act on. See below.
 
 ## Installation
 
 Install via the quirk-dev marketplace (`.claude-plugin/marketplace.json`).
+
+## Prototype a UI
+
+Use `/quirk:design Compare a drawer and a split pane for issue details` to try
+alternatives without changing the shipping UI. Give feedback in chat while you
+use the project's Storybook or another available preview. You can also pick up
+a previous design and refine one interaction.
+
+Use `/quirk:brainstorming` when you want a specification. For UI work it calls
+[design](skills/design/SKILL.md) during discovery, then brings the choices and
+open questions back into the same brainstorm.
 
 ## Deep code review
 

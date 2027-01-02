@@ -146,7 +146,7 @@ Apply each `run-stop` and `run-retry` event at the next scheduling pass. Report 
 - Decline with a `reason` when the task has already passed, or the run has ended.
 
 Route `storybook-review` comments and submits by step and revision through this same listener.
-Follow the [Storybook protocol](../brainstorming/references/storybook.md#6-verify-the-built-app-in-both-execution-paths).
+Follow the [Storybook protocol](../design/references/storybook.md#6-verify-the-built-app-in-both-execution-paths).
 A capture retry is not a task retry.
 
 ## 7. End

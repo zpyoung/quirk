@@ -133,9 +133,14 @@ def test_cross_file_links_and_anchors_resolve() -> None:
     """The split turned prose into pointers; a renamed heading breaks them silently."""
     sources = [
         *sorted(SKILL_DIR.glob("*.md")),
+        *sorted((REPO_ROOT / "skills/design/references").glob("*.md")),
+        REPO_ROOT / "skills/brainstorming/visual-companion.md",
+        REPO_ROOT / "skills/brainstorming/references/frontier.md",
+        REPO_ROOT / "skills/brainstorming/references/essential-coverage.md",
+        REPO_ROOT / "skills/subagent-driven-development/live-view.md",
         *(
             REPO_ROOT / "skills" / skill / "SKILL.md"
-            for skill in ("brainstorming", "subagent-driven-development", "executing-plans")
+            for skill in ("brainstorming", "design", "subagent-driven-development", "executing-plans")
         ),
     ]
     broken = []

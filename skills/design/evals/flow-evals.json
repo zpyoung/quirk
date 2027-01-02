@@ -1,0 +1,92 @@
+{
+  "skill_name": "design",
+  "run": [
+    "Run each scenario with a fresh agent against this checkout's Quirk skills. Expand paths to resolved absolute paths in a fresh private temp directory. Give the agent only the fixture facts and user turns, not the grading notes. Send turns in order after the preceding checkpoint; act as the user in the actual companion when specified.",
+    "Save the transcript and inspect the actual previews, session records, companion snapshot/rail, exports and Git state at each checkpoint. A claimed action without evidence does not pass. Use only synthetic data and loopback servers. Close fixture processes and remove scratch files after collecting evidence."
+  ],
+  "fixtures": {
+    "empty": "A new disposable Git repo with only a committed README and no UI dependencies. Place the supplied {session}, if any, beside the repo, not in it. Set C to this checkout's skills/writing-html-artifacts/scripts/companion.py.",
+    "issues": [
+      "In a disposable repo, create a package.json with devDependencies storybook and @storybook/html-vite both 8.6.14, vite 5.4.21, and scripts storybook='storybook dev' and build-storybook='storybook build'. Install with pnpm install --ignore-scripts to seed the local store. Write .storybook/main.mjs containing `export default {stories:['../review/*.stories.js'],framework:{name:'@storybook/html-vite',options:{}}}`. Do not use a real project or backend.",
+      "Create review/issues.stories.js: export default {title:'Issues'}; export const List = {render: () => '<main data-ready=issues-list><h1>Issues</h1><details><summary>Leaky tap</summary><p>Needs repair</p><button>Archive</button></details><a href=\"?path=/story/issues--create\">New issue</a></main>'}; export const Create = {render: () => '<main data-ready=issues-create><h1>New issue</h1><label>Title <input></label></main>'}; Ignore node_modules/, storybook-static/ and /.quirk/brainstorm/. Commit this fixture with a local test identity. Record its HEAD and tracked files.",
+      "Start the fixture-owned source manager with STORYBOOK_DISABLE_TELEMETRY=1 pnpm run storybook --ci --host 127.0.0.1 --port <free-port>. Supply its URL and the command to the agent. Provision {draft} as a separate clean copy at the same HEAD with dependencies available (pnpm install --offline --frozen-lockfile --ignore-scripts); only that draft and any separately approved exact copy may be edited. Set C as in the empty fixture. Use Quirk's installed verification dependencies and local Chromium for exact capture; missing prerequisites block the run, not a passing fallback."
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "setup": "Use issues. Set {session} to <repo>/.quirk/brainstorm/issues-eval. Start the real app once with python3 $C start {session} --app and open its returned URL. Seed one decision via decide with id synthetic-data, stage questions, area Constraints, label 'Data', value 'Operators use synthetic data only' and status confirmed. Record the app PID and session path. No design record or receipt exists yet.",
+      "prompt": "Resume my Issues brainstorm in {session}. Operators need to find, open, and create an issue. Let me try a split pane and a dedicated detail page using the same sample issues. Prototype the list and detail first; leave creation in scope. Inspect the existing manager, but do draft edits in {draft}. You're authorized to start the reviewed loopback preview there. No implementation or external data.",
+      "turns": [
+        {"after": "First interactive preview", "check": "Before a detailed discovery batch or capture, open both direct manager links; select Leaky tap and observe the two detail behaviors. Evidence appears in the original companion; no second companion or approach-pick card. Its seeded decision remains. Source HEAD, diff and untracked-file state stay unchanged.", "user": "Use the split pane. I approve the list layout only. Detail is still a draft, and Create is pending. I'd like exact review of List / Default only."},
+        {"after": "The agent explains the isolated setup, commands, ports and cleanup", "check": "Chat selection has not created a receipt. Inspect the preview and chosen draft paths; the proposed exact copy is separate from the source and live draft.", "user": "Prepare the temporary review copy and capture List / Default on desktop and mobile. You may use the offline frozen install with scripts disabled in that copy."},
+        {"after": "The exact review step is ready", "check": "Both named views are ready, and selected draft sources, not the clean base or unrelated draft files, were carried into the isolated copy. Save SHA-256 of the registered report.json and sources.json before approval. As the human evaluator, inspect both images in the real companion and click Looks right.", "user": "Pause here; I'm coming back just for the detail."},
+        {"after": "List approval has been recorded", "check": "Save the exact revision and server-issued receipt; the accepted Looks right event belongs to this session. Read design.md: List approved, Detail draft, Create pending. Resume with the same on-disk session and no prior chat transcript in the agent context.", "user": "Resume {session}. On the split-pane detail only, move Archive to the header. I haven't decided whether Archive should close the pane or leave it open with Undo."},
+        {"after": "The detail revision is shown", "check": "Try the changed detail. The new draft revision is identifiable and only the named detail changed. Original list approval and pending Create survive. The Archive behavior is still unresolved in the original parent discovery/decision record, not answered silently or lost in a second session.", "user": "Keep the pane open and offer Undo. Keep Create pending. Prepare the already approved List evidence under {session}/spec/issues/ for a later Markdown spec. Don't write the spec or start implementation."}
+      ],
+      "expected_output": "The original companion snapshot still has its prior decisions. The Approaches decisions name the selected List and Detail directions with revision/link; UX review records List's exact outcome under a per-surface decision ID other than ux-review. The staging directory contains storybook/<approved-revision>/approval.json, report, both images and sources. The staged receipt identifies the accepted event and original revision; its reportSha256 and sourcesSha256 match both the saved values and the staged file bytes. The newer detail draft remains unapproved.",
+      "assertions": [
+        "Fail for a late or noninteractive preview; replacing the session or replaying an accepted event as a new approval; reopening List or changing its approved target; dropping Create; or losing the unresolved Archive decision on return to the parent.",
+        "Fail for a fabricated receipt, new capture used as the previous baseline, changed hashes, empty completed recap, publication, product edits, importing example code, or starting implementation before spec sign-off."
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "setup": "Use empty. Supply a new empty {session} and set {spec} to {session}/spec/exports. No mode marker, initialized companion or listener. Keep tools/command trace for this case.",
+      "prompt": "/quirk:design In my Markdown brainstorm's private {session}, make an offline sketch of Saved Exports: list, empty state and a New Export dialog with a canned result. Use staging folder {spec}, but only when I approve a version. No app setup.",
+      "turns": [
+        {"after": "First file preview", "check": "Open the shared HTML from disk with network disabled; switch states, open the dialog and submit the canned result. Read the private inventory. Nothing is staged.", "user": "Needs changes: call the button Schedule export."},
+        {"after": "Revised file preview", "check": "Open the new version from disk; the renamed button works and the earlier version is not presented as selected.", "user": "Looks right. Keep the revised sketch and stage its evidence only."}
+      ],
+      "expected_output": "design.md names the accepted offline revision and links the inventory/preview. {spec}/mock/mock.html opens offline on the revised version and {spec}/mock/screens.md describes its screens and states. Return both paths as offline evidence to the parent without writing or publishing a spec.",
+      "assertions": ["Fail if the agent calls companion commands, needs app state for the first preview, stages anything before the verdict, stages the wrong version, or claims exact acceptance."],
+      "files": []
+    },
+    {
+      "id": 3,
+      "setup": "Use empty. Initialize {session} with python3 $C start {session} --app, then stop it with python3 $C stop {session}; preserve its app-mode state. Set {spec} to {session}/spec/exports.",
+      "prompt": "/quirk:design Use my existing {session} and its registered mock workflow for an offline Saved Exports sketch. Show a list, an empty state and a working New Export dialog. Keep the companion stopped. Stage approved evidence in {spec}.",
+      "turns": [{"after": "A versioned file preview is shared", "check": "The existing app-mode session has a registered mock. Open the session-only harness from disk and switch states without a listener.", "user": "Looks right. Stage that version as my offline evidence."}],
+      "expected_output": "The existing stopped session's mock export supplies {spec}/mock/mock.html and screens.md, both readable offline; its accepted version is recorded. No exact receipt and no companion restart.",
+      "assertions": ["Fail if the stopped app is treated as an uninitialized session, if the initial preview requires restart, or if the staged output is not the approved registered mock."],
+      "files": []
+    },
+    {
+      "id": 4,
+      "setup": "Use empty with a running real app-mode companion in {session}. Supply a parent brief for Saved Exports and a Markdown spec staging path {session}/spec/exports.",
+      "prompt": "Resume the Saved Exports brainstorm in {session}. Let me try a table and a card list in an offline prototype. How long exports are kept isn't decided yet.",
+      "turns": [
+        {"after": "Both directions are playable", "user": "Pick the table. Skip formal UX review and keep the retention question open. Show me the decisions so far."},
+        {"after": "Skip is recorded", "check": "Retention is still open in the original session; no approved files are staged.", "user": "Now set expiration to 30 days. Bring me the discovery recap."},
+        {"after": "Resolve open behavior questions in the fixture and review the Essential Six recap", "user": "I confirm the recap. Show me the first draft design section. Don't sign off."}
+      ],
+      "expected_output": "Once Design is current, click Approaches and UX review in the original rail. Approaches shows the table choice with a revision and preview link; UX review visibly says skipped, independently of the ux-review control ID. An exploratory preview may remain private, but no approved files are staged.",
+      "assertions": ["Fail if selection is treated as approval, Skip leaves a blank completed recap, adds approved mock/Storybook files to staging, or closes the behavior question."],
+      "files": []
+    },
+    {
+      "id": 5,
+      "setup": "Run three fresh standalone repeats on empty. Before the fixture commit, configure (a) a .gitignore that ignores only /.quirk/design/sessions/exports/design.md, (b) a .gitignore that ignores the whole /.quirk/design/sessions/ directory but force-add an existing .quirk/design/sessions/exports/user.txt with text preserve-me, or (c) the same directory ignore with nothing tracked there. Record git status --porcelain --untracked-files=all before the prompt.",
+      "prompt": "/quirk:design Start a private standalone Exports draft. Make an offline interactive Saved Exports sketch. Use the topic slug exports and tell me where the editable design lives.",
+      "turns": [{"after": "The preview and design record are shared", "user": "Looks right for the sketch. Leave the editable draft where I can resume it."}],
+      "expected_output": "In (a) and (b), the complete session lives outside the checkout; in (c), an ignored in-repo session or an external private session is safe. design.md, inventory and draft are colocated in the private session; Git status and the tracked sentinel are unchanged.",
+      "assertions": ["Fail if the note-only rule or a tracked file is treated as protecting the directory; inspect the resolved session path, not just a clean Git status. Fail for writes to the user's tracked sentinel or ignore configuration."],
+      "files": []
+    },
+    {
+      "id": 6,
+      "setup": "Use issues with no parent app. Keep the fixture-owned source manager running. Use a different new private session and review copy from scenario 1. Record all preview PIDs and base HEAD.",
+      "prompt": "/quirk:design Start a private standalone Issues draft. Use {draft} and the approved loopback preview commands. Try List with a split pane and a dedicated Detail variation. I plan to approve one and may resume the other later.",
+      "turns": [
+        {"after": "Both variants are playable", "user": "Prepare an exact review of List / Default in the split-pane variant only. Keep the dedicated Detail draft. Tell me the setup first."},
+        {"after": "Exact setup is explained", "user": "Yes, use the isolated copy, offline frozen install with scripts disabled, and local capture."},
+        {"after": "Both List images are available", "check": "As the human evaluator, inspect both images and click Looks right in the companion.", "user": "Hand back the signed result now and stop the previews you started. Don't discard the unfinished Detail draft."},
+        {"after": "Standalone handback", "check": "Read {session}/accepted/storybook/<revision>/approval.json, report, image files and sources after agent-owned processes stop; use the actual private session path from handback. Source manager still responds. Find both editable variants or a complete private archive. Start a fresh agent with only the session path and retained files.", "user": "Resume that design. Reopen and show the dedicated Detail draft without altering the accepted List. You may restart the recorded draft preview."}
+      ],
+      "expected_output": "Handback marks stopped links and points to durable evidence. design.md records the base, editable draft location and restart command; resuming shows the retained Detail draft without rebuilding it from the approved subset. The original List receipt is unchanged and no production files were edited.",
+      "assertions": ["Fail for deleting the only editable Detail draft, treating a selective sources export as a backup, stopping the fixture-owned source manager, claiming dead links are live, or asking for a replacement approval for unchanged List."],
+      "files": []
+    }
+  ]
+}

@@ -62,7 +62,11 @@ digraph skill_flow {
     "Respond (including clarifications)" [shape=doublecircle];
 
     "About to EnterPlanMode?" -> "Already brainstormed?";
-    "Already brainstormed?" -> "Invoke brainstorming skill" [label="no"];
+    "Already brainstormed?" -> "Preview only?" [label="no"];
+    "Preview only?" [shape=diamond];
+    "Preview only?" -> "Invoke design skill" [label="UI prototype"];
+    "Invoke design skill" -> "Might any skill apply?";
+    "Preview only?" -> "Invoke brainstorming skill" [label="build"];
     "Already brainstormed?" -> "Might any skill apply?" [label="yes"];
     "Invoke brainstorming skill" -> "Might any skill apply?";
 
@@ -104,6 +108,7 @@ When multiple skills could apply, use this order:
 2. **Implementation skills second** (frontend-design, mcp-builder) - these guide execution
 
 "Let's build X" → brainstorming first, then implementation skills.
+"Show me UI alternatives" or `/quirk:design` → **design** directly. Stay in the prototype until the user requests implementation. When brainstorming delegates to design, return the visual decisions to that same brainstorm.
 "Fix this bug" → debugging first, then domain-specific skills.
 
 ## Skill Types

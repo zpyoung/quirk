@@ -1,81 +1,76 @@
 ---
 name: brainstorming
-description: "You MUST use this before any creative work - creating features, building components, adding functionality, or modifying behavior. Explores user intent, requirements and design before implementation."
+description: "Required before creating features, building components, adding functionality or changing behavior. Explores requirements and gets design and spec approval; delegates UI prototyping to quirk:design. A direct quirk:design request does not require brainstorming."
 ---
 
 # Brainstorming Ideas Into Designs
 
 Help turn ideas into fully formed designs and specs through natural collaborative dialogue.
 
-Establish the destination and exclusions, then explore every live design branch in rounds. Ask everything the user can answer now; keep conditional follow-ups behind their prerequisites. Present the resulting design and get user approval.
+Establish the outcome and scope. For UI work, let the user try interactive alternatives early, then use what the prototypes reveal to settle observable behavior. Present the final design, get it approved, and get separate sign-off on the written logic spec before execution.
 
-A brainstorm is **companion-first**: it runs from kickoff to hand-off inside one browser tab (the visual companion's app mode). The terminal is where the user types the command, where they can still override, and where the skill falls back. See [Start the companion](#start-the-companion).
+Brainstorming is companion-first when the user wants the structured browser flow, with a terminal path for opt-out or fallback. The companion coordinates the parent brainstorm; Storybook is the UI design workspace. The companion is required only for the [exact Storybook receipt workflow](../design/references/storybook.md#4-register-review-and-export-approval).
 
 <HARD-GATE>
-Do NOT invoke any implementation skill, write production code, scaffold the working project, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity. Review-only view/story drafts may be authored in the consented isolated copy per the [Storybook protocol](references/storybook.md); they are not production implementation and stay isolated until spec sign-off. The existing offline mock remains review-only too.
+Do NOT invoke an implementation skill, write production code or scaffold the working project before both design approval and written spec sign-off. Review-only prototypes delegated to `quirk:design` may precede these gates and must follow its [Storybook](../design/references/storybook.md) or [offline sketch](../design/references/ux-review.md) protocol. A direct `/quirk:design` request starts there without brainstorming; a delegated design does not invoke brainstorming back.
 </HARD-GATE>
 
 ## Anti-Pattern: "This Is Too Simple To Need A Design"
 
-Every project goes through this process. A todo list, a single-function utility, a config change — all of them. "Simple" projects are where unexamined assumptions cause the most wasted work. The design can be short (a few sentences for truly simple projects), but you MUST present it and get approval.
+Even small implementation requests need approval. A config change or single-function utility may need only a few sentences of design.
 
 ## Checklist
 
-You MUST create a task for each of these items and complete them in order:
+Create a task for each applicable step. Follow this order, looping back only where a decision or review changes.
 
-1. **Explore project context** — check files, docs, recent commits
-2. **Detect domain + dispatch context research** — classify the work (Visual / API / CLI / Docs / Organization / Data / Integration) and spawn parallel research agents for domain patterns and anti-patterns. See [Research Agents](#research-agents).
-3. **Start the companion** — unless the user passed `--terminal`, start the app-mode companion and print its URL; if it can't start, say why once and use the [Terminal flow](#terminal-flow). See [Start the companion](#start-the-companion).
-4. **Set direction and discover branches** — establish the destination and explicit exclusions; use repo facts, research, the [gray-area catalog](#gray-areas), and optional `adhd` discovery to find candidate questions. Topic preferences order exploration; they do not exclude topics. [Share a decision map](visual-companion.md#sharing-selected-decisions) only on opt-in.
-5. **Run discovery rounds** — follow the [ready-round protocol](references/frontier.md). Ask the full ready set across topics; persist answers, holds, dependencies and new branches after each submit.
-6. **Confirm discovery coverage** — complete the [Essential six](references/essential-coverage.md), settle all in-scope behavior and unknowns, and get confirmation of the recap. Only after the six may the user initiate a fast-track for stated defaults.
-7. **Dispatch option-validation research** (when proposing approaches) — one research agent per candidate option, in parallel
-8. **Propose 2-3 approaches** — side by side on screen, with trade-offs, citing research findings, your recommendation
-9. **Run the UX review (UI work only)** — after the approach pick, give the user a direct link to the selected story in the project's **full Storybook UI on their device**. Use an isolated local copy, ask before setup, and keep Offline sketch and Skip available. Follow the [Storybook operational reference](references/storybook.md) or the separate [offline mock loop](references/ux-review.md). At detection, record a `ux-review` decision via `decide` so the rail gains the stage. Other work skips it.
-10. **Present design** — one section per screen (short ones may share), get user approval on each before the next
-11. **Write logic spec** — follow **quirk:writing-specs**: ask once, on screen, whether to use markdown (the default) or interactive; use [logic-spec.md](../writing-specs/logic-spec.md) for markdown or [interactive-logic-spec.md](../writing-specs/interactive-logic-spec.md) for interactive.
-12. **User reviews written spec** — stage under the session using the final slug; publish and commit only after Markdown Sign off or the interactive page's signed stage-2 export.
-13. **Transition to implementation** — the user picks the execution skill on screen (quirk:subagent-driven-development, recommended; or quirk:executing-plans); invoke it, and it authors a tech spec when warranted (**quirk:writing-specs** → `tech-spec.md`), then plans in context, then executes
+1. Start the [parent companion](#start-the-companion) at kickoff, or use [Terminal flow](#terminal-flow).
+2. Detect the domain and check relevant project context. Establish the goal, consumers and constraints; carry the requested scope and explicit exclusions. For UI, ask only what blocks the first useful experiment and leave other decisions open.
+3. For UI, automatically invoke [quirk:design](#ui-experiments-start-as-soon-as-direction-is-known). For non-UI, dispatch [Phase A context research](#research-agents) before detailed discovery.
+4. Seed the decision list and run [discovery rounds](references/frontier.md). On UI work, use the interactive alternatives to answer behavior questions and feed new questions back into the same rounds. Use [gray areas](#gray-areas) where they help; [share a decision map](visual-companion.md#sharing-selected-decisions) only on opt-in.
+5. Complete the [Essential Six](references/essential-coverage.md), settle all in-scope behavior and unknowns, then get explicit confirmation of the recap. Only after all six may the user initiate a fast-track for stated defaults.
+6. For non-UI approach choices, dispatch Phase B and show 2–3 approaches with trade-offs, evidence and a recommendation. UI alternatives are already in `quirk:design`; don't require a second pick. Record the selected directions and review outcomes before presenting the final design. If an approach or review exposes a material gap, reopen the affected decisions and reconfirm the recap.
+7. Present the final design in sections, by screen for UI, and get explicit approval (short sections may share a step).
+8. Write the logic spec using `quirk:writing-specs`. Ask once for [Markdown](../writing-specs/logic-spec.md) (default) or [interactive](../writing-specs/interactive-logic-spec.md); stage under the session using the final slug.
+9. Get separate written spec sign-off. Publish and commit only after Markdown Sign off (explicit approval in terminal) or the interactive page's signed stage-2 export.
+10. Ask the user to choose the execution skill: `quirk:subagent-driven-development` (recommended) or `quirk:executing-plans`. Invoke it; it authors a tech spec when warranted (`quirk:writing-specs` → `tech-spec.md`), plans in context, then executes.
 
 ## Process Flow
 
+Both lanes use the same coverage and approval gates. The UI lane starts with an experiment; the non-UI lane compares approaches after discovery.
+
 ```dot
 digraph brainstorming {
-    "Explore project context" [shape=box];
-    "Detect domain +\ndispatch context research" [shape=box];
-    "Start the companion\n(--terminal or failure → terminal flow)" [shape=box];
-    "Establish destination and exclusions" [shape=box];
-    "Ask the full ready round" [shape=box];
-    "Essential-coverage\ncheck and recap" [shape=diamond];
-    "Dispatch option-validation\nresearch (parallel)" [shape=box];
-    "Propose 2-3 approaches" [shape=box];
+    "Start parent companion or use terminal" -> "Check context and set direction";
+    "Check context and set direction" -> "UI work?";
     "UI work?" [shape=diamond];
-    "Run the UX review\n(project stories or offline mock)" [shape=box];
-    "Present design sections" [shape=box];
+    "UI work?" -> "Invoke quirk:design\nShow interactive alternatives" [label="yes"];
+    "UI work?" -> "Phase A context research" [label="no"];
+    "Invoke quirk:design\nShow interactive alternatives" -> "Ask the full ready round" [label="behavior questions"];
+    "Phase A context research" -> "Ask the full ready round";
+    "Ask the full ready round" -> "Revise affected prototypes in the same design session" [label="UI answer changes a prototype"];
+    "Revise affected prototypes in the same design session" -> "Ask the full ready round" [label="new questions"];
+    "Revise affected prototypes in the same design session" -> "Essential Six covered and recap confirmed?";
+    "Ask the full ready round" -> "Essential Six covered and recap confirmed?";
+    "Essential Six covered and recap confirmed?" [shape=diamond];
+    "Essential Six covered and recap confirmed?" -> "Ask the full ready round" [label="no; resolve or pause"];
+    "Essential Six covered and recap confirmed?" -> "Finish selected visual review in quirk:design" [label="yes; UI review still open"];
+    "Essential Six covered and recap confirmed?" -> "Present final design" [label="yes; UI review complete, skipped or unavailable"];
+    "Essential Six covered and recap confirmed?" -> "Phase B and 2–3 approaches" [label="yes; non-UI"];
+    "Finish selected visual review in quirk:design" -> "Present final design" [label="complete, skipped or unavailable"];
+    "Phase B and 2–3 approaches" -> "Present final design";
+    "Finish selected visual review in quirk:design" -> "Ask the full ready round" [label="material gap"];
+    "Phase B and 2–3 approaches" -> "Ask the full ready round" [label="material gap"];
+    "Present final design" -> "User approves design?";
     "User approves design?" [shape=diamond];
-    "Write logic spec\n(quirk:writing-specs)" [shape=box];
-    "User reviews spec?" [shape=diamond];
-    "Invoke execution skill\n(plans in context)" [shape=doublecircle];
-
-    "Explore project context" -> "Detect domain +\ndispatch context research";
-    "Detect domain +\ndispatch context research" -> "Start the companion\n(--terminal or failure → terminal flow)";
-    "Start the companion\n(--terminal or failure → terminal flow)" -> "Establish destination and exclusions";
-    "Establish destination and exclusions" -> "Ask the full ready round";
-    "Ask the full ready round" -> "Essential-coverage\ncheck and recap";
-    "Essential-coverage\ncheck and recap" -> "Ask the full ready round" [label="resolve blockers or pause"];
-    "Essential-coverage\ncheck and recap" -> "Dispatch option-validation\nresearch (parallel)" [label="coverage and recap confirmed"];
-    "Dispatch option-validation\nresearch (parallel)" -> "Propose 2-3 approaches";
-    "Propose 2-3 approaches" -> "UI work?";
-    "UI work?" -> "Run the UX review\n(project stories or offline mock)" [label="yes"];
-    "UI work?" -> "Present design sections" [label="no, skip"];
-    "Run the UX review\n(project stories or offline mock)" -> "Run the UX review\n(project stories or offline mock)" [label="needs changes"];
-    "Run the UX review\n(project stories or offline mock)" -> "Present design sections" [label="looks right or skip review"];
-    "Present design sections" -> "User approves design?";
-    "User approves design?" -> "Present design sections" [label="no, revise"];
-    "User approves design?" -> "Write logic spec\n(quirk:writing-specs)" [label="yes"];
-    "Write logic spec\n(quirk:writing-specs)" -> "User reviews spec?";
-    "User reviews spec?" -> "Write logic spec\n(quirk:writing-specs)" [label="changes requested"];
-    "User reviews spec?" -> "Invoke execution skill\n(plans in context)" [label="approved"];
+    "User approves design?" -> "Present final design" [label="no; revise"];
+    "User approves design?" -> "Ask the full ready round" [label="material gap"];
+    "User approves design?" -> "Stage logic spec" [label="yes"];
+    "Stage logic spec" -> "User signs off on written spec?";
+    "User signs off on written spec?" [shape=diamond];
+    "User signs off on written spec?" -> "Stage logic spec" [label="no; revise"];
+    "User signs off on written spec?" -> "Ask the full ready round" [label="material gap"];
+    "User signs off on written spec?" -> "Invoke chosen execution skill" [label="yes"];
+    "Invoke chosen execution skill" [shape=doublecircle];
 }
 ```
 
@@ -83,9 +78,9 @@ digraph brainstorming {
 
 ## Start the companion
 
-The companion is on by default; `/quirk:brainstorming --terminal add CSV export` opts out. Read [visual-companion.md](visual-companion.md) first: it holds the script path, the step JSON and the loop.
+Use the existing app-mode companion by default for the parent brainstorm. A user can opt out, for example with `/quirk:brainstorming --terminal add CSV export`. Read [visual-companion.md](visual-companion.md) for the script path, step JSON and loop.
 
-- **Start it at kickoff**, before the context work in steps 1-2, so the tab shows a status line while you read the project. Run `start SESSION --app` with a session directory under `.quirk/brainstorm/`, print the URL in the terminal, and do not open a browser.
+- Start it at kickoff so the tab shows a status line while you read the project. [Choose a private session directory](visual-companion.md#starting-the-session), run `start SESSION --app`, print the URL in the terminal, and do not open a browser.
 - **If it can't run** (`--terminal`, no python3, `start` exits 2, or the user's browser can't reach the port), say why once and run the [Terminal flow](#terminal-flow). `--host` and `--allow-host` are for remote setups, only when the user asks.
 
 Inside a companion brainstorm:
@@ -94,13 +89,13 @@ Inside a companion brainstorm:
 - **Each wait is a loop.** Send a `step`, run `next` in the background with a long `--timeout`, and act on its events. Set `status` (a plain activity line; `--interruptible` during research) while you work, and refresh `decide` after each answered step.
 - **Question rounds:** one scrollable step across topics, one submit. Explain each design question's situation and stakes. Keep the recommended option first and unselected; preserve Other, text and Skip. A skip stays open with a hold, not an answer.
 - **Research waits.** On a `continue` event ("Continue without the rest"), stop the outstanding researchers, proceed with what returned, and mark their options "(research pending)" in the spec's Industry Insights.
-- **Approaches:** one `approaches` step with 2-3 cards side by side, one recommended, each citing its research.
-- **UX review (UI work only):** after the approach pick, route through [Storybook review](references/storybook.md) for trusted web projects (inspect, consent, isolate, capture, `storybook` registration and `storybook-review` step). Keep offline/Skip available; use [ux-review.md](references/ux-review.md) only for the neutral offline sketch path. The next design section waits for review completion or Skip; an offline verdict switches paths, not exact approval.
+- Non-UI approaches use one `approaches` step with 2–3 cards, one recommended, each citing its research.
+- For UI, share `quirk:design` preview links in the parent chat and reuse the same session and event cursor. Follow the [UI stage recap rules](visual-companion.md#ui-stage-recaps); don't start a second companion or route prototypes through approach cards.
 - **Design:** one `design-section` step per section (short ones may share, up to 3), answered Looks right or Needs changes plus a comment. A revision sets `changed` to highlight the passages and say what changed. The next section follows only after Looks right.
 - **Spec:** ask the format as a question on screen. Markdown goes in a `spec-review` step, where Sign off is the review gate's approval and per-section comments get a `reply`. Interactive registers the page with `review`, sends a `spec-review` interactive step, and reads exports from `review-export` events.
 - **Edits.** Use the [edit and draft recovery protocol](visual-companion.md#chat-and-threads) for a rail Change or chat edit; only the user-confirmed change can invalidate answers.
 - **Chat and comments.** Answer chat questions with `say` and leave the current step as it is. Answer each comment with `reply` in its thread, and mark it addressed when a revision covers it.
-- **Show options, don't just describe them.** When options differ in anything the user could see or feel, every option gets a `preview_html`: a mockup for layouts, densities and states, motion for behavior over time, and an interactive element when the difference is in how it feels to use. Use the writing-html-artifacts kit (`q-flow`, `q-schema`, `q-sequence`, `q-chart`, Mermaid `diagram` for state charts) wherever a picture explains the structure better. Text-only options are for choices with nothing to see, such as a policy or a default. [visual-companion.md](visual-companion.md#showing-options) has the mechanics.
+- Use a visible example for each option in a question when the outcomes look or feel different. Link existing prototypes for UI design alternatives; for other questions, see [showing options](visual-companion.md#showing-options) for previews and diagrams.
 - **Hand-off.** A `hand-off` step picks the execution skill, then a `done` step follows. If the pick is quirk:subagent-driven-development, the `done` message is "Starting SDD in this tab", do not run `stop`, and hand SDD the session path. Any other pick keeps done, then `stop` the companion.
 
 ## Research Agents
@@ -123,15 +118,17 @@ Spawn agents in **a single message** per phase (parallel execution is mandatory 
 date +%Y
 ```
 
-**Phase A — Context research (Checklist step 2)** — 2 parallel `web-research-agent`:
+**Phase A: context research.** For non-UI work, send 2 parallel `web-research-agent` calls before detailed discovery:
 - Agent 1: `"[domain from task] simple architecture patterns minimalist implementation [YEAR]"`
 - Agent 2: `"[domain/technology] common pitfalls anti-patterns lessons learned post-mortems [YEAR]"`
 
-**Phase B — Option-validation research (Checklist step 7)** — 1 `web-research-agent` per candidate option (typically 3 total, in parallel):
+**Phase B: option validation.** Before proposing non-UI approaches, send 1 `web-research-agent` per candidate option (typically 3 total, in parallel):
 - Per option: `"[option approach name] real world experience pros cons [YEAR]"`
 
 **Phase C (optional) — Deep validation of the chosen approach** — 1 `deep-research-agent` (sonnet, depth=2), only when the chosen approach is novel, high-stakes, or production-bound:
 - `"Investigate [chosen approach] for [domain]: implementation best practices, testing strategies, common mistakes, edge cases. Focus on [YEAR] production lessons."`
+
+On the UI path, none of these phases gates the first prototype, UI alternative selection, or a small revision. Research only a live question where the finding could change a decision. For mixed work, apply the research phases to independent non-UI decisions without holding back the prototypes. Reuse findings unless a change raises a new research question.
 
 ### When to Skip Research
 
@@ -171,7 +168,7 @@ Classify the work from the task description before clarifying questions:
 | Data | "import", "export", "ETL", "pipeline", "transform", "process" |
 | Integration | "integrate", "sync", "connect", "webhook", "third-party" |
 
-Work also counts as **UI** for the [UX review](references/ux-review.md) when it adds or changes a screen a person uses (web, app or desktop pages, components, dialogs, flows) or a generated page (HTML reports, dashboards, companion or artifact pages). Terminal UIs and CLI output don't count. The review runs automatically, with one chat line saying a project-story or offline-sketch review comes after the approach pick and can be skipped; no opt-in question for the review itself is asked. [Storybook setup](references/storybook.md#1-inspect-choose-and-ask-before-setup) still requires consent. A brainstorm with no UI sees no change.
+Route to `quirk:design` when work adds or changes a screen a person uses (web, app or desktop pages, components, dialogs, flows) or a generated page (HTML reports, dashboards, companion or artifact pages). Terminal UIs, CLI output and APIs without screens stay on the non-UI path. Mixed work takes the UI lane early while the parent continues discovery for the non-UI behavior.
 
 ### Expected Gray-Area Catalog
 
@@ -218,7 +215,7 @@ Before surfacing gray areas, offer to run the `adhd` skill to find **non-obvious
 
 adhd is **purely additive**: it appends extra candidate areas on top of the standard set. It never drops, replaces, reorders, or reworks a catalog area — running it can only ever grow the set of areas the user chooses from.
 
-**Skip this offer entirely on truly trivial work** (for example: a config tweak or an obvious one-line utility). This is narrower than the research-swarm skip rule — do **not** suppress the offer just because you've already researched the domain in-session. Otherwise the offer is the first question of the first batch, next to the gray-area pick from Step 1. Its header is "Find gray areas", with two options: "Use the standard set (Recommended)" (catalog areas only, no extra cost) and "Add adhd areas" (5–10× cost, extra non-obvious areas on top of the standard set, which stays intact). The question reads: "Before we pick what to clarify — want me to run adhd to surface non-obvious decision areas specific to this request? (~5–10× cost, parallel divergent ideation)". The [Terminal flow](#terminal-flow) shows the exact shape.
+Skip this offer entirely on truly trivial work (for example, a config tweak or an obvious one-line utility). On the UI path, offer it only if useful once interactive experiments are under way; never use the offer or topic pick as an intake gate. For non-UI discovery, prior research alone does not suppress the offer; put it first in the first discovery batch, next to the gray-area pick from Step 1. Its header is "Find gray areas", with two options: "Use the standard set (Recommended)" (catalog areas only, no extra cost) and "Add adhd areas" (5–10× cost, extra non-obvious areas on top of the standard set, which stays intact). The question reads: "Before we pick what to clarify — want me to run adhd to surface non-obvious decision areas specific to this request? (~5–10× cost, parallel divergent ideation)". The [Terminal flow](#terminal-flow) shows the exact shape.
 
 - **Recommended = the cheap path**, so the default is a one-click "no."
 - If the user picks **"Add adhd areas"**: invoke the `adhd` skill with a **discovery-framed** delegation — the decision point you hand adhd is *"what latent ambiguous decisions are in this request?"*, so its returned "options" are candidate gray areas (not solutions). adhd's frames (failure pre-mortem, stakeholder rotation, expert blind spots) are blind-spot finders well-suited to this.
@@ -234,7 +231,7 @@ Two cases need a different shape:
 - **Exactly one adhd area survives.** Do *not* pad a multi-select list with "None of these" — the user could check it *and* the area, which is contradictory. Make it a `single` question with two mutually exclusive options: `adhd: [area name]` and "Skip it".
 - **No adhd area survives.** Send the standard question alone and say in the chat that adhd found nothing beyond the catalog.
 
-Selections prioritize topics in the same ready round; unselected topics stay in scope unless the user explicitly excludes them.
+Selections prioritize topics in the same ready round. Neither a topic pick nor a prototype's first slice excludes another in-scope topic or surface. Get explicit agreement before narrowing scope.
 
 ### Step 2 — Ask the ready round
 
@@ -242,10 +239,11 @@ Use [the frontier protocol and worked card](references/frontier.md): group by `h
 
 ### Checkpoint Rules (apply to all design questions)
 
-- **No delegation options**: never offer "You decide", "Whatever you think". If the user says "you decide", pick the recommended option, explain why, and confirm on screen.
+- **No delegation options**: never offer "You decide", "Whatever you think". If the user says "you decide", pick the recommended option, explain why, and confirm in the current flow.
 - **Concrete labels**: name options by what they ARE ("Card layout", "JSON responses") — not "Option A".
 - **Recommended option first**. Set `recommended` in companion JSON so the shell adds the tag; label it in terminal prompts.
-- **Delegation vs election**: the skill **may never offer to decide**. The user may **elect to accept stated defaults** for the remaining questions only after the six are covered. **Scope decides which rule fires:** "you decide" on *one* question takes the confirm path above; waiving further questions uses the [fast-track gate](references/essential-coverage.md).
+- **Delegation vs election**: the skill **may never offer to decide**. The user may **elect to accept stated defaults** for the remaining questions only after the Essential Six are covered. **Scope decides which rule fires:** "you decide" on *one* question takes the confirm path above; waiving further questions uses the [fast-track gate](references/essential-coverage.md).
+- Trying a prototype with provisional assumptions needs no such approval and does not settle those questions.
 
 ### Scope Creep Guard
 
@@ -256,29 +254,25 @@ Watch for "also add", "we should also", "what about adding", "could we also", "i
 
 ## The Process
 
-**Understanding the idea:**
+Check relevant files, docs and recent commits before asking the user for facts. If a request spans independent subsystems that need separate specs, agree on the split and sequence with the user. Each agreed sub-project gets its own spec → plan → implementation cycle. Choosing a first UI experiment within one product is not a split: keep the other surfaces on the scope list.
 
-- Check out the current project state first (files, docs, recent commits)
-- Before asking detailed questions, assess scope: if the request describes multiple independent subsystems (e.g., "build a platform with chat, file storage, billing, and analytics"), flag this immediately. Don't spend questions refining details of a project that needs to be decomposed first.
-- If the project is too large for a single spec, help the user decompose into sub-projects: what are the independent pieces, how do they relate, what order should they be built? Then brainstorm the first sub-project through the normal design flow. Each sub-project gets its own spec → plan → implementation cycle.
-- Classify the domain (Visual / API / CLI / Docs / Organization / Data / Integration). Dispatch the **Phase A research swarm** in parallel (see [Research Agents](#research-agents)) so findings are ready by the time you ask clarifying questions. Skip the swarm only if the work is truly trivial or you've already researched this domain in-session.
-- Establish direction before detailed questions. Look up facts rather than asking the user to supply them. Where known behavior conflicts with the request, show both and ask which outcome should change.
-- Use the [ready-round protocol](references/frontier.md) until the recap is confirmed. An approach or mock that exposes a material gap reopens discovery before design approval. Return to any affected review with the new answers; preserve unrelated approvals.
+### UI experiments start as soon as direction is known
 
-**Exploring approaches:**
+Invoke `quirk:design` as soon as the goal and constraints are known, before exhaustive discovery. Pass the goal, consumers, constraints, scope and exclusions, known decisions, and existing parent session if there is one. Ask only for missing direction that blocks a useful first experiment. Do not require the full interview, option-validation research, a text approach pick or design approval before visual experiments. Required setup consent still applies.
 
-- Before proposing approaches, dispatch the **Phase B option-validation research swarm** (one `web-research-agent` per candidate option, in parallel) so each option's pros/cons cite real-world findings.
-- Propose 2-3 different approaches with trade-offs
-- Show them as one `approaches` step with your recommendation and reasoning, citing relevant research findings (sources can be linked in the spec's Industry Insights section)
-- Lead with your recommended option and explain why
-- For novel, high-stakes, or production-bound work, run **Phase C deep-research** on the chosen approach before writing the logic spec
+Tell the user once they can try interactive alternatives and skip formal visual review. Start exploration without a second prompt. Keep the returned `design.md` as the source for each surface's scope, status, variant, revision, links and evidence. Name and link each preview directly when sharing it, and keep in-scope surfaces visible even when they haven't been previewed.
 
-**Running the UX review (UI work only):**
+- Record each surface's direction in `approaches` and its separate review outcome in `ux-review` using the [UI stage recap rules](visual-companion.md#ui-stage-recaps) and the [round's persistence rules](references/frontier.md#saving-the-decision-list). A direction choice isn't approval.
+- Feed unresolved behavior into the next [ready round](references/frontier.md) and carry answers back to the same design session. Revise only affected surfaces and decisions; keep unrelated approvals.
+- Before presenting the final design, finish the selected visual reviews via the [Storybook protocol](../design/references/storybook.md) or [offline sketch loop](../design/references/ux-review.md), or record Skip or Unavailable with the reason. Keep exploration, signed offline sketch evidence, and exact acceptance distinct.
 
-- For every Storybook prototype, start the [local project Storybook](references/storybook.md) and share its manager link as soon as it's usable. The user should be able to switch stories and interact with them before capture. A canvas-only URL, screenshot or hosted Storybook is not a substitute. Keep the server running through review. Ask before missing setup, and keep [offline sketch](references/ux-review.md) or Skip available. Reply to every pin and retry with fresh immutable revisions; the rounds have no cap.
-- Design sections cite screens by name. Material gaps from pins go back to discovery and affect only the relevant mock states and design sections.
+### Non-UI choices still use researched approaches
 
-**Presenting the design:**
+After discovery and the confirmed recap, run Phase B when proposing approaches. Present 2–3 alternatives in one `approaches` step or the terminal equivalent; lead with your recommendation and cite the evidence for the trade-offs. Run Phase C before the logic spec for a chosen approach that is novel, high-stakes or production-bound. If an approach exposes a behavior gap, reopen discovery and revise only the affected decisions and reviews.
+
+### Presenting the final design
+
+Use the confirmed Essential Six recap before requesting approval. For UI, cite each surface by name and link the chosen variant/revision and its evidence where available. A material change during design or spec review goes back through the affected discovery, coverage and approval gates; keep unrelated answers and approvals.
 
 - Once you believe you understand what you're building, present the design
 - Scale each section to its complexity: a few sentences if straightforward, up to 200-300 words if nuanced
@@ -307,12 +301,12 @@ Follow **quirk:writing-specs** — its [logic-spec.md](../writing-specs/logic-sp
 
 When the user chose interactive, [interactive-logic-spec.md](../writing-specs/interactive-logic-spec.md) owns the `logic.json` and page sign-off workflow. Do not restate those rules here.
 
-Do not proceed past the rubric's user review gate until the user approves.
+Before written sign-off, stage approved visual evidence using [durable Storybook acceptance](../design/references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code) or the [offline sketch export](../design/references/ux-review.md#after-sign-off). Keep those evidence types distinct and publish only after the separately approved written spec.
 
 **Implementation:**
 
-- Send a `hand-off` step so the user picks the execution skill, then invoke it — quirk:subagent-driven-development (recommended) or quirk:executing-plans. For SDD, send `done` ("Starting SDD in this tab"), skip `stop` and pass the session path; for executing-plans, `done` then `stop`. It authors a tech spec when warranted, then plans in context, then executes.
-- Carry approved Storybook receipts, frozen images and safe runnable sources through either spec format and either execution skill using [durable acceptance and app comparison](references/storybook.md#5-carry-acceptance-into-either-spec-and-import-project-code). Both execution paths must compare the actual built app route before completion and after relevant fixes; unverified blocks completion.
+- Ask the user to pick quirk:subagent-driven-development (recommended) or quirk:executing-plans, then invoke it. In the companion use `hand-off` and `done`: for SDD say "Starting SDD in this tab", skip `stop`, and pass the session path; for executing-plans, `done` then `stop`. The chosen skill authors a tech spec when warranted, then plans in context and executes.
+- When an exact Storybook receipt is in the approved spec, both execution paths must [compare the actual built app route](../design/references/storybook.md#6-verify-the-built-app-in-both-execution-paths) before completion and after relevant fixes; unverified blocks completion.
 - Do NOT invoke any other implementation skill, and do NOT write a separate plan document first.
 
 ## Key Principles
@@ -321,17 +315,19 @@ Do not proceed past the rubric's user review gate until the user approves.
 - **Multiple choice preferred** - Easier to answer than open-ended when possible
 - **Research in parallel, never sequentially** - Same-phase agents ship in a single message
 - **YAGNI ruthlessly** - Remove unnecessary features from all designs
-- **Explore alternatives** - Always propose 2-3 approaches before settling
+- Explore alternatives in `quirk:design` for UI or through researched approaches for non-UI work.
 - **Incremental validation** - Present design, get approval before moving on
 - **Be flexible** - Go back and clarify when something doesn't make sense
 
 ## Terminal flow
 
-The same discovery and approval gates apply in `--terminal` and fallback. Present the whole ready round across topics through `orca ask` (see the `orca-ask` skill) or `AskUserQuestion`; split it only to fit the actual tool limits. Keep the original ready set until the round ends; do not insert dependent questions mid-round. Use the same context, stakes, concrete options and skip/hold rules. Persist decisions through `decide`, which works without a server. Present approaches and design sections conversationally and ask the execution pick after final spec sign-off. Review staged Markdown conversationally; interactive specs use their local two-stage page.
+The same discovery and approval gates apply in `--terminal` and fallback. Choose a [private session directory](visual-companion.md#starting-the-session) before saving decisions or drafts. Present the full ready round through `orca ask` (see the `orca-ask` skill) or `AskUserQuestion`; split it only to fit the tool limits. Keep the original ready set until the round ends, with the same context, stakes, options and skip/hold rules. Save decisions after each answer batch, including fast-track decisions, using the [session decision list](references/frontier.md#saving-the-decision-list). Without initialized app state, do not call `decide` or other app-mode commands.
 
-Without a reachable companion, still print the [local Storybook manager link](references/storybook.md#2-author-reproducible-project-cases-and-serve) for interactive prototyping when available. Use the [offline terminal loop](references/ux-review.md#terminal-flow) for sketch review or Skip. Exploring stories alone grants no exact approval. If the user requests a separate reachable local companion, follow the [Storybook protocol](references/storybook.md), including setup consent and frozen approval.
+Still invoke `quirk:design` early for UI. Share direct Storybook manager links when available, follow the [offline terminal loop](../design/references/ux-review.md#terminal-flow) for a selected sketch, or record a skipped or unavailable review. Without initialized app state, the sketch is a direct HTML file and inventory in the private session. Interactive exploration grants no exact approval. If exact acceptance is requested or required, offer a reachable local companion for the [receipt review](../design/references/storybook.md#4-register-review-and-export-approval). Without one, don't claim or export exact approval.
 
-The adhd offer, its own call (skipped on truly trivial work):
+Present non-UI approaches, final design sections and staged Markdown specs conversationally; interactive specs use their local two-stage page. Ask the execution pick only after written spec sign-off.
+
+An adhd offer, when used, goes with the gray-area pick if the tool allows it:
 
 ```
 AskUserQuestion:

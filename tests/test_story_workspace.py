@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-HELPER = ROOT / "skills/brainstorming/scripts/story-workspace.py"
+HELPER = ROOT / "skills/design/scripts/story-workspace.py"
 
 
 def helper():

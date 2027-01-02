@@ -1,10 +1,41 @@
-# Local Storybook review: operational reference
+# Explore in local Storybook, then freeze evidence if needed
 
-Use this protocol for trusted local web projects only. Quirk supplies capture, review and proof,
-not components, Storybook or a framework scaffold. Keep the actual project view and its named
-stories together. The [offline sketch loop](ux-review.md#writing-the-screen-inventory) remains
-available even when Storybook works; its neutral style rules do **not** apply to product captures.
-A sketch/simulation is not an exact baseline for a different project.
+Use Storybook as the design workspace for trusted local web projects. Start with a live prototype;
+use sections 1–4 for exact acceptance, 5–7 for a subsequent spec and implementation, and 8 for
+cleanup. Quirk supplies capture, review and proof; it does not supply Storybook, project components
+or a framework scaffold.
+
+## Live interactive exploration
+
+1. Locate the installed Storybook and its reviewed dev command, or reuse an authorized local
+   manager for read-only inspection. Confirm the checkout, branch, revision and loopback port it
+   actually serves, and that it's reachable on the user's device. Follow the repository's story,
+   environment and server rules. Ask before running a command that isn't already authorized, and
+   explain and get consent for missing setup. Don't guess ports, bind publicly or bypass repo policy.
+2. Before writing, use a permitted draft workspace separate from the source checkout and the exact
+   review copy. Write only scoped draft stories, fixtures and review-only views there. Leave user
+   files, product behavior and production routes untouched. Use synthetic data and canned actions,
+   with no credentials, live backend or external assets. Reuse an authorized manager if it serves
+   this draft workspace; otherwise use its reviewed local dev command there or fall back. If no
+   writable draft workspace is authorized, fall back.
+3. Open the full local manager, with its sidebar and configured addons, at the direct story URL,
+   for example `http://127.0.0.1:6011/?path=/story/checkout--declined`. Confirm the link serves the
+   intended draft checkout and revision, the sidebar selects the named story, each variant opens,
+   and its key interactions work. Share verified links by surface and variant before detailed
+   discovery or capture. Keep the manager available for fast iteration and recheck changed drafts.
+   A hosted build, another machine's loopback, a canvas-only URL or screenshots alone can't stand
+   in for the local manager.
+
+Record the draft workspace, source base revision, draft paths, and actual links and restart command
+(with its working directory and port) in the private session's `design.md`. Update them on revision.
+
+If local Storybook isn't usable, explain why and try these in order: the project's existing
+approved playground, isolated interactive HTML, a static sketch, then Skip. Apply the same safe
+sample-data rules to fallbacks. Verify what you show and label static work as noninteractive.
+Offer the [offline sketch loop](ux-review.md#offline-mock-path) or Skip even when Storybook works.
+Use [standalone chat review](ux-review.md#standalone-chat-review) without a companion. Live feedback
+and sketches produce no exact receipt. For exact acceptance, follow the isolated workflow below;
+the live draft workspace can't serve as its baseline.
 
 ## 1. Inspect, choose and ask before setup
 
@@ -14,7 +45,7 @@ session and `SPEC` the chosen spec directory. Use `127.0.0.1` with explicit port
 
 ```bash
 S="$QUIRK/skills/writing-html-artifacts/scripts"
-WORKSPACE="$QUIRK/skills/brainstorming/scripts/story-workspace.py"
+WORKSPACE="$QUIRK/skills/design/scripts/story-workspace.py"
 COMPANION="$S/companion.py"
 python3 "$WORKSPACE" inspect "$PROJECT"
 ```
@@ -24,14 +55,18 @@ scripts, lockfile, Storybook config, actual views, shell, fixtures and fonts; de
 or a component name alone prove neither installed Storybook nor supported states. Check local
 packages and the static build's `/index.json` before claiming availability.
 
-- For prototyping, always use the project's installed Storybook on the user's device. Give the user
-  its full manager UI, including the sidebar and configured addons. A hosted build, a remote
-  agent's loopback address, an isolated canvas, or screenshots alone do not meet this requirement.
-  If the user cannot reach local Storybook, explain why and offer local setup, Offline sketch or Skip.
-- Without setup, publish an existing `questions` step offering **Prepare temporary review copy**,
-  **Offline sketch**, and **Skip review**. Explain the exact checkout path, package changes,
-  install/build/serve commands, dependencies, ports and cleanup **before asking permission**.
-  Offer **Prepare images** through questions if no capture exists yet. No silent setup/install.
+Exact review also needs a reachable app-mode companion for its receipt. Reuse the supplied
+session or start one using the [normal protocol](../../brainstorming/visual-companion.md#starting-the-session).
+If it isn't reachable, report the blocker and offer exploratory review or Skip without a receipt.
+
+- Exact acceptance needs the project's full local manager and an isolated review copy; the live
+  exploration server isn't a substitute. If the manager isn't reachable, explain why and offer
+  local setup, Offline sketch or Skip.
+- Use the existing companion `questions` step to offer **Prepare temporary review copy**,
+  **Offline sketch**, and **Skip review**. Explain the exact checkout path and base revision,
+  selected draft files and dependencies to transfer, package changes, install/build/serve commands,
+  ports and cleanup **before asking permission**. Offer **Prepare images** through questions if no
+  capture exists yet. No silent setup/install or transfer.
 - New/uncommitted or dirty projects require an explicit, user-approved clean snapshot first.
   Do not auto-commit, stash, reset, or guess which edits to include. Otherwise use offline review.
 
@@ -48,8 +83,17 @@ ignored files, symlinks and submodules. Pass the explicit Git root for a monorep
 expand a nested project. Ignored working files, credentials and node_modules are not copied.
 Inputs are rechecked after copying; a failed copy is removed. The helper is not a sandbox.
 
-Keep raw screen/story drafts in `COPY` until spec sign-off. Use the target stack and inspect its
-commands rather than inventing a generic scaffold. Use python3, pnpm and local packages. If
+Before building, verify that `prepare` returned the approved base and that it matches the draft's
+recorded base. Transfer into `COPY` only the reviewed changes for the chosen draft revision and
+its necessary, reviewed dependencies. Check the changes against the base; if a file also contains
+another variant or unrelated work, carry over only the selected changes. Never copy the whole
+workspace or stage or stash user changes. On base drift, conflicts or changes that can't be
+separated, leave the drafts intact and stop the transfer. Get consent for a revised selection or
+reconciled draft on a newly approved clean base, or continue without exact approval. Record the
+exact copy path, base, selected revision and transferred paths in private `design.md`.
+
+Make exact-review revisions in `COPY` only. Use the target stack and inspect its commands rather
+than inventing a generic scaffold. Use python3, pnpm and local packages. If
 installation is required and approved, use `pnpm --dir "$COPY" install --frozen-lockfile --ignore-scripts`;
 a missing lockfile/dependency needs a separately explained, approved setup change, not a guessed
 install. No lifecycle scripts, browser downloads or implicit network installation. Execute only
@@ -73,8 +117,8 @@ ready. Fonts and images must settle. For non-default themes set Storybook `globa
 Build static Storybook with the project's discovered command. For example, **only if inspection
 confirms this script and option**, `pnpm --dir "$COPY" run build-storybook --output-dir "$STATIC"`.
 Build the full manager, not a preview-only build. `STATIC` must contain `index.html`, `index.json`
-and `iframe.html`. Start the app-mode companion using the [normal protocol](../visual-companion.md#starting-the-session),
-take its returned loopback origin as `COMPANION_ORIGIN`, and choose a different free port for Storybook:
+and `iframe.html`. Take the companion's loopback origin as `COMPANION_ORIGIN` and choose a
+separate free port for Storybook:
 
 ```bash
 node "$S/verify/story-preview.mjs" "$STATIC" --port 6011 --companion "$COMPANION_ORIGIN"
@@ -88,11 +132,6 @@ the intended story and the canvas accepts interaction. Invite the user to switch
 configured Controls and exercise sample actions. Keep this server running while they explore,
 including during revisions. If a control change should become part of the design, save it as a
 named case or variant and capture a fresh revision. Interactive changes alone never update evidence.
-
-For terminal-only exploration without a companion, use the installed project's reviewed
-loopback-only Storybook command with consent, or reuse its already-running local manager if it
-serves these exact drafts. Share and check the same manager link. Do not guess the port, start
-a public listener or stop a server you didn't start. Exact approval still needs the companion.
 
 For companion review, serve the trusted static build only; never weaken a Storybook dev server's
 security. Preview binds loopback and restricts assets/network to self. The local manager and the
@@ -206,6 +245,14 @@ mkdir -p "$SPEC/storybook"
 python3 "$COMPANION" storybook-export "$SESSION" --revision checkout-r1 --out "$SPEC/storybook/checkout-r1"
 ```
 
+For standalone design with no spec, use `$SESSION/accepted` as `SPEC` for this export only.
+Return the local bundle path with the design record. Don't publish, import or start implementation.
+Record the approving session, revision, receipt path and report/source hashes in `design.md`.
+For a later brainstorm, pass the **original approving session** to `storybook-export`, but
+target the new parent's staging directory. Check the staged receipt and both file hashes
+against the recorded approval. If the original evidence is missing or inconsistent, stop and
+report the gap. Don't substitute a newer draft, replay a submit or recapture an approval.
+
 Only an approved review exports: not compare, skipped, rejected, unanswered or incomplete.
 The export carries report, images, selected sources and
 `approval.json = {v:1, revision, reportSha256, sourcesSha256, threads}` (plus server pin/event details).
@@ -307,10 +354,17 @@ If recovery is unavailable, offer offline or Skip, with no exact approval or app
 
 ## 8. Cleanup
 
-Before deleting temporary work, verify the durable spec-relative export, receipt, all images and
-safe source examples exist and can be read without Storybook. After spec sign-off/import, stop only
-the preview/app processes you started and remove only the recorded `COPY` and disposable build
-outputs. Do not remove the user's project, companion history, prior approvals or spec evidence.
-The copy is an independent clone, not a registered worktree; no source worktree removal/prune is
-needed. A declined/skipped setup leaves the working project unchanged and follows the neutral
-offline mock rules separately.
+Hand back durable evidence and a way to resume editing. Verify any approved export, receipt,
+images and source examples can be read without Storybook. At standalone handback or after spec
+sign-off and import, stop only the preview/app processes started for this review and any companion
+started for the standalone session. Leave the parent's companion and any reused servers running.
+In private `design.md`, keep the base and restart details for each retained workspace and label
+which URLs stopped; return local paths for durable evidence separately from preview links.
+
+Keep restartable editable drafts, including alternatives, pending surfaces and unfinished work.
+An approved export contains only selected sources and isn't a backup. Remove only recorded,
+authorized temporary copies and disposable outputs, and only when any editable work they contain
+has been explicitly discarded or preserved in a verified, restorable private copy or archive.
+Keep the user's checkout, companion history, prior approvals and spec evidence. `COPY` is an
+independent clone, so no source worktree removal or prune is needed. A declined or skipped setup
+leaves the source checkout unchanged. For sketches, see the [offline mock path](ux-review.md#offline-mock-path).

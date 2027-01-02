@@ -161,6 +161,38 @@ def test_protected_serving_real_pins_submit_and_signed_export(app, tmp_path):
     assert (out2 / 'approval.json').read_bytes() == (out / 'approval.json').read_bytes()
 
 
+def test_brainstorm_stages_approved_revision_after_standalone_review_stops(tmp_path):
+    original = tmp_path / 'standalone'
+    app = start_app(tmp_path / 'root', original)
+    try:
+        source = tmp_path / 'bundle'
+        bundle(source, revision='chosen')
+        register(original, source)
+        assert submit(app, publish(app, 'chosen'), 'looks-right')[0] == 204
+        accepted = original / 'accepted' / 'storybook' / 'chosen'
+        accepted.parent.mkdir(parents=True)
+        export(original, 'chosen', accepted)
+
+        bundle(source, revision='experiment')
+        sources = json.loads((source / 'sources.json').read_text())
+        sources[0]['text'] = 'export const Checkout = () => "unapproved";'
+        write(source / 'sources.json', sources)
+        register(original, source)
+        publish(app, 'experiment')
+    finally:
+        stop_app(app)
+
+    staged = tmp_path / 'brainstorm' / 'spec' / 'checkout' / 'storybook'
+    staged.mkdir(parents=True)
+    export(original, 'experiment', staged / 'experiment', expect=2)
+    assert not (staged / 'experiment').exists()
+    export(original, 'chosen', staged / 'chosen')
+    receipt = json.loads((accepted / 'approval.json').read_text())
+    assert json.loads((staged / 'chosen' / 'approval.json').read_text()) == receipt
+    for name, key in [('report.json', 'reportSha256'), ('sources.json', 'sourcesSha256')]:
+        assert hashlib.sha256((staged / 'chosen' / name).read_bytes()).hexdigest() == receipt[key]
+
+
 @pytest.mark.parametrize('verdict', ['skip', 'offline', 'needs-changes', 'retry'])
 def test_nonapproval_verdicts_never_export_or_republish(app, tmp_path, verdict):
     bundle(tmp_path / 'bundle')
