@@ -1,21 +1,19 @@
 name: Release
 
 on:
-  # fork merges only get a write token under pull_request_target; never check out the PR head here
-  pull_request_target:
-    types: [closed]
+  # pull_request gives fork merges a read-only token, and github blocks pull_request_target in public repos
+  push:
     branches: [main]
 
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   release:
-    if: github.event.pull_request.merged == true && !contains(github.event.pull_request.labels.*.name, 'skip-release')
     runs-on: ubuntu-latest
     env:
       TZ: America/Chicago
-      PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,8 +29,40 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      # the API can lag the push, so an empty answer only means a direct push after a few tries
+      - name: Find the merged PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr_json="${RUNNER_TEMP}/pr.json"
+          for attempt in 1 2 3 4 5; do
+            api_ok=false
+            if gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+              --jq 'map(select(.merged_at != null and .base.ref == "main")) | .[0] // empty' > "$pr_json"; then
+              api_ok=true
+              if [ -s "$pr_json" ]; then break; fi
+            fi
+            sleep $((attempt * 5))
+          done
+          if [ "$api_ok" = false ]; then
+            echo "Could not look up the PR for ${GITHUB_SHA}" >&2
+            exit 1
+          fi
+          if [ ! -s "$pr_json" ]; then
+            echo "::notice::${GITHUB_SHA} was not merged from a PR; nothing to release"
+          elif jq -e '.labels | any(.name == "skip-release")' "$pr_json" > /dev/null; then
+            echo "::notice::The PR is labeled skip-release; nothing to release"
+          else
+            echo "number=$(jq -r .number "$pr_json")" >> "$GITHUB_OUTPUT"
+          fi
+
       # recompute from a fresh origin/main on every attempt so back-to-back merges each get their own version
       - name: Stamp, commit and push
+        id: release
+        if: steps.pr.outputs.number
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           for attempt in 1 2 3 4 5; do
             git fetch origin main
@@ -41,7 +71,7 @@ jobs:
               echo "PR #${PR_NUMBER} is already released"
               exit 0
             fi
-            version="$(python3 bin/release.py)"
+            version="$(python3 bin/release.py "${RUNNER_TEMP}/pr.json")"
             git add pyproject.toml .claude-plugin/plugin.json .claude-plugin/marketplace.json CHANGELOG.md
             git commit -m "chore: bump version to ${version}" -m "Release-PR: #${PR_NUMBER}"
             if git push origin HEAD:main; then

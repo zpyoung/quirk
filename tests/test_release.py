@@ -108,11 +108,10 @@ def test_prepend_keeps_header_and_puts_entry_on_top(repo_copy: Path) -> None:
 
 
 def test_main_end_to_end(repo_copy: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
-    event = repo_copy / "event.json"
-    event.write_text(json.dumps({"pull_request": _pr()}))
-    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    pr = repo_copy / "pr.json"
+    pr.write_text(json.dumps(_pr()))
     monkeypatch.setattr(release, "today", lambda: date(2099, 3, 4))
-    assert release.main(["--root", str(repo_copy)]) == 0
+    assert release.main([str(pr), "--root", str(repo_copy)]) == 0
     assert capsys.readouterr().out.strip() == "2099.3.4"
     assert release.read_version(repo_copy) == "2099.3.4"
     assert "## 2099.3.4\n\n### Changes\n- Add release workflow (#44)\n" in (repo_copy / "CHANGELOG.md").read_text()
